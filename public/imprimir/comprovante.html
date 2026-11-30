@@ -61,7 +61,9 @@
       <div>${esc(p.bairro)} - ${esc(p.cidade_nome)}</div>
       <hr>
       <div class="pequeno">Vendedor: ${esc(p.vendedor_nome)}${p.caixa_nome ? ` · Caixa: ${esc(p.caixa_nome)}` : ''}</div>
-      <div class="pequeno centro" style="margin-top:2mm">Guarde este comprovante.<br>Vamos entrar em contato para combinar a entrega.</div>`;
+      <div class="pequeno centro" style="margin-top:2mm">Guarde este comprovante.<br>Vamos entrar em contato para combinar a entrega.</div>
+      ${config.telefone_loja ? `<div class="pequeno centro" style="margin-top:2mm">Dúvidas? Fale com a gente:</div>
+      <div class="centro total">${esc(config.telefone_loja)}</div>` : ''}`;
     if (q.get('auto') === '1') {
       // pequena espera para o navegador terminar de desenhar antes de imprimir
       setTimeout(() => window.print(), 150);

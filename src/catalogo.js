@@ -3,7 +3,7 @@ import { transacao, lerConfig, buscarMovel, SQL_MOVEL } from './db.js';
 import { hashPin } from './seguranca.js';
 
 const PAPEIS = ['vendedor', 'caixa', 'admin'];
-const CHAVES_CONFIG = ['nome_evento', 'reserva_minutos', 'backup_pasta', 'wifi_nome', 'wifi_senha'];
+const CHAVES_CONFIG = ['nome_evento', 'reserva_minutos', 'backup_pasta', 'wifi_nome', 'wifi_senha', 'impressora_cupom', 'telefone_loja'];
 const MAX_FAIXA = 2000;
 // Cinco dígitos cabem na etiqueta. Também impede números tão grandes que `codigo++` deixa
 // de mudar o valor (acima de 2^53), o que prenderia o cadastro em lote num laço sem fim.

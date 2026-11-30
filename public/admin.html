@@ -158,11 +158,18 @@
         <form id="form-config" class="cartao" autocomplete="off">
           <h2>Configurações</h2>
           <label>Nome do evento (aparece nas etiquetas e comprovantes)<input name="nome_evento" required></label>
+          <label>Telefone da loja (sai no comprovante para o cliente falar com vocês)<input name="telefone_loja" inputmode="tel" placeholder="Ex: (11) 9 1234-5678"></label>
           <label>Tempo de reserva (minutos)<input name="reserva_minutos" type="number" min="1" max="240" required></label>
           <label>Pasta extra de backup (pendrive)
             <input name="backup_pasta" placeholder="Ex: E:\backup-bazar">
           </label>
           <p class="dica">Além da pasta "data\backups", uma cópia vai para esta pasta a cada poucos minutos.</p>
+          <h3 style="margin-top:16px">Impressora de cupom</h3>
+          <label>Nome da impressora no Windows (térmica ligada nesta central)
+            <input name="impressora_cupom" placeholder="Ex: MTP-II">
+          </label>
+          <p class="dica">Com o nome preenchido, o comprovante de todos os caixas sai direto nessa térmica de 58 mm, sem janela de impressão. Deixe vazio para imprimir pelo navegador de cada caixa.</p>
+          <button type="button" class="botao secundario" id="testar-impressora">Imprimir teste</button>
           <h3 style="margin-top:16px">Wi-Fi do bazar (para o QR code de acesso)</h3>
           <div class="duas-colunas">
             <label>Nome da rede<input name="wifi_nome"></label>

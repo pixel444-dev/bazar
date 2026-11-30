@@ -324,7 +324,23 @@ export const lerFormulario = (form) => Object.fromEntries(new FormData(form));
 
 // ---------- Impressão e fotos ----------
 
-export function imprimirComprovante(pedidoId) {
+// Com impressora de cupom configurada, a central imprime direto na térmica; senão, imprime
+// pelo navegador deste caixa.
+let configImpressao;
+export async function imprimirComprovante(pedidoId) {
+  configImpressao ??= api('GET', '/api/config').catch((e) => { configImpressao = undefined; throw e; });
+  let naCentral = false;
+  try {
+    naCentral = (await configImpressao).cupom_na_central;
+  } catch { /* central sem resposta: tenta pelo navegador */ }
+  if (naCentral) {
+    try {
+      await api('POST', `/api/pedidos/${pedidoId}/imprimir`);
+    } catch (e) {
+      aviso(`${e.message} Clique em "Imprimir comprovante" para tentar de novo.`, 'erro', 12000);
+    }
+    return;
+  }
   let quadro = document.getElementById('quadro-impressao');
   if (!quadro) {
     quadro = document.createElement('iframe');

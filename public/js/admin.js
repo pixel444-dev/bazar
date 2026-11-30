@@ -390,7 +390,7 @@ formSimples('#form-tipo', '/api/admin/tipos', 'Tipo adicionado.');
 async function carregarConfig() {
   const [c, backup] = await Promise.all([api('GET', '/api/admin/config'), api('GET', '/api/admin/backup')]);
   const f = $('#form-config').elements;
-  for (const chave of ['nome_evento', 'reserva_minutos', 'backup_pasta', 'wifi_nome', 'wifi_senha']) f[chave].value = c[chave] ?? '';
+  for (const chave of ['nome_evento', 'reserva_minutos', 'backup_pasta', 'wifi_nome', 'wifi_senha', 'impressora_cupom', 'telefone_loja']) f[chave].value = c[chave] ?? '';
   mostrarBackup(backup);
 }
 
@@ -409,6 +409,19 @@ $('#form-config').addEventListener('submit', async (e) => {
     aviso('Configurações salvas.', 'ok');
   } catch (erro) {
     aviso(erro.message, 'erro');
+  }
+});
+
+$('#testar-impressora').addEventListener('click', async (e) => {
+  const botao = e.currentTarget;
+  botao.disabled = true;
+  try {
+    await api('POST', '/api/admin/impressora/teste', { impressora: $('#form-config').elements.impressora_cupom.value });
+    aviso('Teste enviado. Confira o papel na impressora.', 'ok');
+  } catch (erro) {
+    aviso(erro.message, 'erro', 10000);
+  } finally {
+    botao.disabled = false;
   }
 });
 

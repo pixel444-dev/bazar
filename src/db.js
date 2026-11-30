@@ -113,6 +113,8 @@ const CONFIG_PADRAO = {
   backup_pasta: '',
   wifi_nome: '',
   wifi_senha: '',
+  impressora_cupom: '',
+  telefone_loja: '',
 };
 
 // Cada posição é uma leva de tipos padrão. Bancos já existentes recebem só as levas que

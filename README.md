@@ -40,7 +40,7 @@ Para os celulares, abra *Configurações → Acesso dos celulares* e imprima a p
 
 - **Vendedor:** digita o número → *Reservar* → *Continuar* → dados do cliente → *Finalizar*.
   Fala para o cliente: "vai no caixa e diz o número 47".
-- **Caixa:** digita 47 → escolhe a forma de pagamento → *Confirmar*. O comprovante sai na térmica de 58 mm.
+- **Caixa:** digita 47 → escolhe a forma de pagamento → *Confirmar*. O comprovante sai sozinho na térmica MTP-II.
 - **Ranking:** na aba *Ranking* do celular, cada vendedor vê a classificação ao vivo (valor vendido e móveis),
   em que lugar está e quanto falta para alcançar o próximo. Só conta venda já paga no caixa; se o vendedor
   subir de posição, aparece um aviso na tela mesmo que ele esteja em outra aba.
@@ -52,8 +52,21 @@ Para os celulares, abra *Configurações → Acesso dos celulares* e imprima a p
 - **Fechamento:** aba *Fechamento do caixa* mostra dinheiro / Pix / cartão / na entrega de cada caixa.
   O valor "na entrega" não está na gaveta: é o que os entregadores vão cobrar.
 
-Para imprimir o comprovante sem a janela de impressão aparecer toda vez, abra o Chrome do caixa com
-`--kiosk-printing` e deixe a térmica como impressora padrão.
+### Impressora de cupom (térmica MTP-II, bobina 57x40)
+
+A térmica fica ligada no USB do **notebook central** e o comprovante de todos os caixas sai nela,
+direto, sem janela de impressão (a central manda o cupom em comandos ESC/POS, com acentos).
+
+- No Windows ela aparece como a impressora **MTP-II** (driver "Generic / Text Only", porta USB).
+  Se for montar num notebook novo: ligue a impressora no USB e rode no PowerShell
+  `Add-PrinterDriver "Generic / Text Only"` e depois
+  `Add-Printer -Name MTP-II -DriverName "Generic / Text Only" -PortName USB002`
+  (troque `USB002` pela porta que aparece em `Get-PrinterPort`).
+- Em *Configurações → Impressora de cupom* fica o nome **MTP-II**; o botão *Imprimir teste* confere se
+  está tudo certo. Com o campo vazio, o comprovante volta a sair pelo navegador de cada caixa (aí, para
+  não aparecer a janela de impressão, abra o Chrome com `--kiosk-printing` e deixe a térmica como padrão).
+- Se a impressora estiver desligada, sem papel ou com o cabo solto, o caixa vê o aviso na tela; o
+  cupom fica na fila do Windows e sai sozinho quando ela voltar.
 
 ## Depois do bazar
 

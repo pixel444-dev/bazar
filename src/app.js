@@ -7,6 +7,7 @@ import { criarVendas } from './vendas.js';
 import { criarCatalogo } from './catalogo.js';
 import * as relatorios from './relatorios.js';
 import { criarBackup } from './backup.js';
+import * as cupom from './cupom.js';
 import { enderecosLocais, textoWifi } from './rede.js';
 import { conferePin, novoToken } from './seguranca.js';
 import { ErroHttp, codigoFmt, traduzirErroBanco } from './util.js';
@@ -105,9 +106,12 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
     const c = lerConfig(db);
     return {
       nome_evento: c.nome_evento,
+      telefone_loja: c.telefone_loja ?? '',
       reserva_minutos: Number(c.reserva_minutos),
       tipos: catalogo.listarTipos(),
       cidades: catalogo.listarCidades(),
+      // Com impressora configurada, o comprovante sai direto na térmica ligada na central.
+      cupom_na_central: Boolean(c.impressora_cupom),
       servidor_agora: Date.now(),
     };
   });
@@ -162,6 +166,11 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
   rota('POST', '/api/pedidos/:id/cancelar', TODOS, ({ usuario, params }) => vendas.cancelar(usuario, params.id));
   rota('POST', '/api/pedidos/:id/reativar', CAIXA, ({ usuario, params }) => vendas.reativar(usuario, params.id));
   rota('POST', '/api/pedidos/:id/pagar', CAIXA, ({ usuario, params, corpo }) => vendas.pagar(usuario, params.id, corpo));
+  rota('POST', '/api/pedidos/:id/imprimir', CAIXA, async ({ params }) => {
+    const config = lerConfig(db);
+    if (!config.impressora_cupom) throw new ErroHttp(400, 'Nenhuma impressora de cupom configurada. Veja em Configurações.');
+    await cupom.imprimir(config.impressora_cupom, cupom.montarCupom(vendas.exigirPedido(params.id), config));
+  });
   rota('POST', '/api/pedidos/:id/entrega', ADMIN, ({ usuario, params, corpo }) => vendas.marcarEntrega(usuario, params.id, Boolean(corpo.entregue)));
 
   rota('POST', '/api/pedidos/:id/comprovantes', CAIXA, ({ usuario, params, corpo }) => {
@@ -222,6 +231,12 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
   rota('PUT', '/api/admin/usuarios/:id', ADMIN, ({ params, corpo }) => catalogo.atualizarUsuario(params.id, corpo));
   rota('GET', '/api/admin/config', ADMIN, () => lerConfig(db));
   rota('PUT', '/api/admin/config', ADMIN, ({ corpo }) => catalogo.salvarConfig(corpo));
+  rota('POST', '/api/admin/impressora/teste', ADMIN, async ({ corpo }) => {
+    const config = lerConfig(db);
+    const impressora = String(corpo.impressora ?? '').trim() || config.impressora_cupom;
+    if (!impressora) throw new ErroHttp(400, 'Informe o nome da impressora de cupom.');
+    await cupom.imprimir(impressora, cupom.montarTeste(config));
+  });
 
   // Administração: backup e acesso
   rota('GET', '/api/admin/backup', ADMIN, () => backup.ultimo());
