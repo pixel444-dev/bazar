@@ -7,6 +7,7 @@ import { hashPin } from './seguranca.js';
 
 export const PORTA_TREINAMENTO = 3100;
 export const NOME_EVENTO_TREINO = 'TREINAMENTO · Bazar de Móveis';
+export const IMPRESSORA_TREINO = 'MTP-II';
 
 // PINs fáceis de lembrar: todo mundo pode entrar com qualquer nome durante o treino.
 export const EQUIPE_TREINO = [
@@ -123,8 +124,9 @@ export function popularTreinamento(db, vendas) {
     const config = db.prepare('UPDATE config SET valor = ? WHERE chave = ?');
     config.run(NOME_EVENTO_TREINO, 'nome_evento');
     config.run('(11) 9 0000-0000', 'telefone_loja');
-    // Sem impressora: o comprovante do treino abre no navegador do caixa e não gasta a bobina.
-    config.run('', 'impressora_cupom');
+    // O treino imprime na mesma térmica da central (o cupom sai marcado "TREINO - SEM VALOR"),
+    // porque o PC do caixa não tem impressora própria.
+    config.run(IMPRESSORA_TREINO, 'impressora_cupom');
     config.run('', 'backup_pasta');
 
     const usuario = db.prepare('INSERT INTO usuarios (nome, pin, papel) VALUES (?, ?, ?)');

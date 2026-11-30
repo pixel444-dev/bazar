@@ -68,7 +68,7 @@ test('PINs do treino funcionam e o login usa outro cookie', async () => {
   await entrar(treino.base, 'Caixa 1', '2222');
   const config = await (await fetch(`${treino.base}/api/config`, { headers: { Cookie: cookie } })).json();
   assert.equal(config.treinamento, true);
-  assert.equal(config.cupom_na_central, false, 'o treino não gasta a bobina da térmica');
+  assert.equal(config.cupom_na_central, true, 'o treino imprime na térmica da central');
 
   // O login da central de verdade não vale no treino (e vice-versa).
   const cookieReal = await entrar(real.base, 'Admin', '1234');

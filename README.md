@@ -62,9 +62,10 @@ O que já vem pronto para praticar:
 Para zerar e começar outra turma: *Admin → Configurações → Recomeçar treinamento*. Apaga tudo o que
 foi feito no treino e volta ao cenário acima (o banco do bazar não é tocado).
 
-O treino **não imprime na térmica** (o comprovante abre no navegador do caixa, para não gastar
-bobina) e **não faz backup no pendrive**. Para testar a térmica no treino, preencha *MTP-II* em
-*Configurações* da central de treino.
+O treino **imprime na térmica MTP-II** da central, igual ao bazar (o cupom sai com
+"TREINO - SEM VALOR"), e **não faz backup no pendrive**. Para treinar sem gastar bobina, apague o
+nome da impressora em *Configurações* da central de treino: o comprovante passa a abrir no
+navegador do caixa.
 
 ## Antes do bazar
 
