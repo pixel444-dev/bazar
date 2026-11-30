@@ -25,6 +25,15 @@ Para os celulares, abra *Configurações → Acesso dos celulares* e imprima a p
 > Dica: no roteador, reserve um IP fixo para o notebook central (DHCP estático). Assim o endereço
 > impresso no QR code não muda de um dia para o outro.
 
+### Roteador do bazar (Huawei WS5200)
+
+- Wi-Fi **BAZAR**, sem internet. Painel do roteador em `http://192.168.2.1` (a senha de login é a
+  que foi criada na configuração).
+- O notebook central vai **no cabo**, numa porta LAN (não na porta WAN/internet, a do globo). No cabo
+  ele recebe sempre o IP fixo `192.168.2.2`, então o sistema fica em **`http://192.168.2.2:3000`**.
+- A página de QR codes esconde os adaptadores virtuais (WSL, Hyper-V, VirtualBox). Se o notebook
+  também estiver em outro Wi-Fi com internet, aparece um segundo endereço: imprima só o do `192.168.2.2`.
+
 ## Antes do bazar
 
 1. **Equipe, cidades e tipos:** cadastre vendedores, caixas (cada um com PIN), as cidades atendidas na entrega e os tipos de móvel que faltarem (também dá para criar um tipo na hora, pela opção "+ Novo tipo…" no cadastro do móvel).
