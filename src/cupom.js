@@ -12,31 +12,35 @@ export const COLUNAS = 32; // fonte normal numa térmica de 58 mm (48 mm úteis,
 const ESC = 0x1b;
 const GS = 0x1d;
 const FS = 0x1c;
-// Reinicia, sai do modo chinês e escolhe a tabela 16 (Windows-1252): na MTP-II é a que imprime
-// os acentos certos (testado em 30/11/2026: PROMOÇÃO, ação, é, õ).
-const INICIO = [ESC, 0x40, FS, 0x2e, ESC, 0x74, 16];
+// Reinicia e sai do modo chinês (nele, letras acentuadas viram ideogramas e comem a letra seguinte).
+const INICIO = [ESC, 0x40, FS, 0x2e];
 const ESQUERDA = [ESC, 0x61, 0];
 const CENTRO = [ESC, 0x61, 1];
 const NEGRITO = [ESC, 0x45, 1];
 const SEM_NEGRITO = [ESC, 0x45, 0];
-const DUPLO = [GS, 0x21, 0x11];
 const ALTO = [GS, 0x21, 0x01];
 const NORMAL = [GS, 0x21, 0x00];
-const FIM = [ESC, 0x64, 4, GS, 0x56, 0x42, 0]; // avança o papel para destacar (e corta, se tiver guilhotina)
-const ROTULO_FORMA = { dinheiro: 'Dinheiro', pix: 'Pix', cartao: 'Cartão', entrega: 'Pagamento na entrega' };
+// Para gastar menos papel: linhas mais juntas (26 pontos; a letra tem 24, o padrão é ~32).
+const LINHAS_JUNTAS = [ESC, 0x33, 26];
+// Volta ao espaçamento padrão e avança o papel o mesmo tanto de sempre para a última linha passar
+// da serrilha (e corta, se tiver guilhotina). Menos que isso, o fim do cupom fica preso na impressora.
+const FIM = [ESC, 0x32, ESC, 0x64, 4, GS, 0x56, 0x42, 0];
+const ROTULO_FORMA = { dinheiro: 'Dinheiro', pix: 'Pix', cartao: 'Cartão', entrega: 'Na entrega' };
 
-// Deixa só o que a tabela Windows-1252 da impressora tem (cada letra vira um byte, o mesmo do
-// Latin-1): as letras acentuadas do português ficam; aspas curvas, emojis e afins viram o
-// equivalente simples ou "?".
+// Só letras sem acento (ASCII). A MTP-II não tem todos os acentos: no teste de 30/11/2026 o "ó"
+// de "Móveis" sumiu junto com as letras seguintes. Sem acento sai legível sempre; aspas curvas e
+// travessões viram os simples, e o que não tiver equivalente vira "?".
 export function paraImpressora(t) {
-  const fora = /[^\n\x20-\x7e\u00a1-\u00ff]/gu; // o que não existe na tabela da impressora
   return String(t ?? '')
-    .normalize('NFC')
     .replace(/[\u00a0\u202f]/g, ' ')
     .replace(/[\u2013\u2014]/g, '-')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
-    .replace(fora, (ch) => ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(fora, '?'));
+    .replace(/[\u00ba\u00b0]/g, 'o')
+    .replace(/\u00aa/g, 'a')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\n\x20-\x7e]/gu, '?');
 }
 
 // Quebra o texto em linhas de até `largura`, sem cortar palavras que cabem numa linha.
@@ -76,57 +80,48 @@ function telefone(t) {
   return d;
 }
 
-const dataHora = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const dataHora = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '');
 
 class Cupom {
   partes = [];
   bytes(...b) { this.partes.push(Buffer.from(b.flat())); return this; }
-  texto(t) { this.partes.push(Buffer.from(paraImpressora(t), 'latin1')); return this; }
+  texto(t) { this.partes.push(Buffer.from(paraImpressora(t), 'ascii')); return this; }
   linhas(ls) { for (const l of ls) this.texto(l + '\n'); return this; }
   paragrafo(t, largura = COLUNAS) { return this.linhas(quebrar(t, largura)); }
   tracejado() { return this.texto('-'.repeat(COLUNAS) + '\n'); }
   buffer() { return Buffer.concat(this.partes); }
 }
 
+// Feito para gastar pouco papel: tudo em letra normal (destaques só em negrito), linhas juntas,
+// dois tracejados e cada informação numa linha só sempre que couber.
 export function montarCupom(p, config = {}) {
-  const c = new Cupom().bytes(INICIO, CENTRO, NEGRITO, ALTO);
-  c.paragrafo(config.nome_evento || 'Bazar').bytes(NORMAL, SEM_NEGRITO);
-  c.texto('Comprovante de compra\n');
-  c.bytes(DUPLO, NEGRITO).texto(`#${p.id}\n`).bytes(NORMAL, SEM_NEGRITO);
-  c.texto(`${dataHora(p.pago_em ?? p.finalizado_em)}${p.status !== 'pago' ? ' - NÃO PAGO' : ''}\n`);
-  c.bytes(ESQUERDA).tracejado();
+  const c = new Cupom().bytes(INICIO, LINHAS_JUNTAS, CENTRO, NEGRITO);
+  c.paragrafo(config.nome_evento || 'Bazar').bytes(ESQUERDA);
+  c.linhas(linhaValor(`Pedido #${p.id}${p.status !== 'pago' ? ' NÃO PAGO' : ''}`, dataHora(p.pago_em ?? p.finalizado_em)));
+  c.bytes(SEM_NEGRITO).tracejado();
 
   for (const i of p.itens) {
     c.linhas(linhaValor(`${codigoFmt(i.codigo)} ${i.tipo_nome}${i.descricao ? ` ${i.descricao}` : ''}`, reais(i.preco_centavos)));
   }
-  c.tracejado();
-  c.bytes(NEGRITO, ALTO).linhas(linhaValor('TOTAL', reais(p.total_centavos))).bytes(NORMAL, SEM_NEGRITO);
-  for (const x of p.pagamentos) c.linhas(linhaValor(ROTULO_FORMA[x.forma] ?? x.forma, reais(x.valor_centavos)));
-  if (p.troco_centavos) {
-    const dinheiro = p.pagamentos.filter((x) => x.forma === 'dinheiro').reduce((s, x) => s + x.valor_centavos, 0);
-    c.linhas(linhaValor('Recebido em dinheiro', reais(dinheiro + p.troco_centavos)));
-    c.linhas(linhaValor('Troco', reais(p.troco_centavos)));
-  }
-
+  // Com uma forma só, ela vai na linha do total; o que fica para a entrega tem linha própria em destaque.
+  const pagos = p.pagamentos.filter((x) => x.forma !== 'entrega');
   const naEntrega = p.pagamentos.filter((x) => x.forma === 'entrega').reduce((s, x) => s + x.valor_centavos, 0);
-  if (naEntrega) {
-    c.tracejado().bytes(CENTRO, NEGRITO).texto('A PAGAR NA ENTREGA\n');
-    c.bytes(DUPLO).texto(`${reais(naEntrega)}\n`).bytes(NORMAL, SEM_NEGRITO);
-    c.paragrafo('Pague esse valor ao entregador quando receber o móvel.').bytes(ESQUERDA);
+  const formaUnica = p.pagamentos.length === 1 ? ` (${ROTULO_FORMA[p.pagamentos[0].forma] ?? p.pagamentos[0].forma})` : '';
+  c.bytes(NEGRITO).linhas(linhaValor(`TOTAL${formaUnica}`, reais(p.total_centavos))).bytes(SEM_NEGRITO);
+  if (!formaUnica) for (const x of pagos) c.linhas(linhaValor(ROTULO_FORMA[x.forma] ?? x.forma, reais(x.valor_centavos)));
+  if (p.troco_centavos) {
+    const dinheiro = pagos.filter((x) => x.forma === 'dinheiro').reduce((s, x) => s + x.valor_centavos, 0);
+    c.linhas(linhaValor(`Troco (de ${reais(dinheiro + p.troco_centavos)})`, reais(p.troco_centavos)));
   }
+  if (naEntrega) c.bytes(NEGRITO).linhas(linhaValor('PAGAR AO ENTREGADOR', reais(naEntrega))).bytes(SEM_NEGRITO);
 
-  c.tracejado().bytes(NEGRITO).texto('Entrega para:\n').bytes(SEM_NEGRITO);
+  c.tracejado();
   c.paragrafo(p.cliente_nome);
   c.paragrafo(telefone(p.telefone));
-  c.paragrafo(`${p.rua}, ${p.numero}${p.complemento ? ` - ${p.complemento}` : ''}`);
-  c.paragrafo(`${p.bairro} - ${p.cidade_nome}`);
-  c.tracejado();
-  c.paragrafo(`Vendedor: ${p.vendedor_nome}${p.caixa_nome ? ` - Caixa: ${p.caixa_nome}` : ''}`);
-  c.bytes(CENTRO).texto('\n').paragrafo('Guarde este comprovante.').paragrafo('Vamos entrar em contato para combinar a entrega.');
-  if (config.telefone_loja) {
-    c.texto('\n').paragrafo('Dúvidas? Fale com a gente:');
-    c.bytes(NEGRITO, ALTO).paragrafo(config.telefone_loja).bytes(NORMAL, SEM_NEGRITO);
-  }
+  c.paragrafo(`${p.rua}, ${p.numero}${p.complemento ? ` - ${p.complemento}` : ''}, ${p.bairro} - ${p.cidade_nome}`);
+  c.paragrafo(`Vend.: ${p.vendedor_nome}${p.caixa_nome ? ` - Caixa: ${p.caixa_nome}` : ''}`);
+  c.paragrafo('Ligamos para combinar a entrega.');
+  if (config.telefone_loja) c.bytes(NEGRITO).paragrafo(`Dúvidas: ${config.telefone_loja}`).bytes(SEM_NEGRITO);
   return c.bytes(FIM).buffer();
 }
 
@@ -136,7 +131,7 @@ export function montarTeste(config = {}) {
   c.texto('Teste da impressora de cupom\n').texto(`${dataHora(Date.now())}\n`).bytes(ESQUERDA).tracejado();
   c.texto('12345678901234567890123456789012\n');
   c.linhas(linhaValor('Os números acima devem caber numa linha só', reais(12345)));
-  c.tracejado().bytes(CENTRO).texto('Acentos: ação, é, ç, õ, ü\n').texto('Impressora pronta!\n');
+  c.tracejado().bytes(CENTRO).texto('Impressora pronta!\n');
   return c.bytes(FIM).buffer();
 }
 

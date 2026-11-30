@@ -20,25 +20,45 @@ const pedido = {
 // Tira os comandos ESC/POS e devolve só as linhas de texto impressas.
 function linhasImpressas(buf) {
   const texto = buf.toString('latin1')
-    .replace(/\x1b@|\x1c\.|\x1bt.|\x1ba.|\x1bE.|\x1d!.|\x1bd.|\x1dVB./gs, '');
+    .replace(/\x1b@|\x1c\.|\x1bt.|\x1b3.|\x1b2|\x1ba.|\x1bE.|\x1d!.|\x1bd.|\x1dVB./gs, '');
   return texto.split('\n');
 }
 
-test('cupom cabe em 32 colunas e mantém os acentos em Windows-1252', () => {
-  const buf = montarCupom(pedido, { nome_evento: 'Bazar de Móveis', telefone_loja: '(11) 9 1234-5678' });
+const config = { nome_evento: 'Bazar de Móveis', telefone_loja: '(11) 9 1234-5678' };
+
+test('cupom cabe em 32 colunas e sai sem acentos', () => {
+  const buf = montarCupom(pedido, config);
   const linhas = linhasImpressas(buf);
   for (const l of linhas) assert.ok(l.length <= COLUNAS, `linha passou de ${COLUNAS} colunas: "${l}"`);
   const tudo = linhas.join('\n');
-  assert.match(tudo, /#47/);
-  assert.match(tudo, /João da Conceição/);
-  assert.match(tudo, /Cômoda/);
-  assert.match(tudo, /A PAGAR NA ENTREGA/);
-  assert.ok(tudo.includes('Dúvidas? Fale com a gente:\n(11) 9 1234-5678\n'), 'telefone da loja no rodapé');
+  assert.match(tudo, /^ *Bazar de Moveis$/m);
+  assert.match(tudo, /^Pedido #47 +\d\d\/\d\d\/26 \d\d:\d\d$/m);
+  assert.match(tudo, /Joao da Conceicao/);
+  assert.match(tudo, /Comoda/);
+  assert.match(tudo, /^Dinheiro +R\$ 350,00$/m);
+  assert.match(tudo, /^Troco \(de R\$ 400,00\) +R\$ 50,00$/m);
+  assert.match(tudo, /^PAGAR AO ENTREGADOR +R\$ 1\.000,00$/m);
+  assert.ok(!/^Na entrega/m.test(tudo), 'o valor da entrega só aparece na linha em destaque');
+  assert.match(tudo, /^Duvidas: \(11\) 9 1234-5678$/m);
   assert.match(tudo, /\(11\) 9-8765-4321/);
-  assert.match(tudo, /Troco +R\$ 50,00$/m);
-  // "ç" em Windows-1252 é o byte 0xE7; nenhum caractere fora de um byte escapa.
-  assert.ok(buf.includes(0xe7));
-  assert.ok(!tudo.replace('Dúvidas?', '').includes('?'));
+  // A MTP-II some com letras acentuadas (e as seguintes): nenhum byte acima de 127 pode ir no texto.
+  assert.ok(linhas.every((l) => /^[\x20-\x7e]*$/.test(l)), 'só ASCII');
+  assert.ok(!tudo.includes('?'));
+});
+
+test('cupom gasta pouco papel', () => {
+  // Linhas juntas e nenhum texto em letra dupla ou alta.
+  const buf = montarCupom(pedido, config);
+  assert.ok(buf.includes(Buffer.from([0x1b, 0x33, 26])));
+  assert.ok(!buf.includes(Buffer.from([0x1d, 0x21])), 'sem letra dupla/alta');
+  const impressas = linhasImpressas(buf).filter((l) => l.trim());
+  assert.ok(impressas.length <= 18, `cupom com ${impressas.length} linhas:\n${impressas.join('\n')}`);
+
+  // Pix à vista: a forma de pagamento vai na própria linha do total.
+  const pix = { ...pedido, itens: pedido.itens.slice(1), total_centavos: 40000, troco_centavos: 0, pagamentos: [{ forma: 'pix', valor_centavos: 40000 }] };
+  const linhasPix = linhasImpressas(montarCupom(pix, config));
+  assert.ok(linhasPix.includes('TOTAL (Pix)            R$ 400,00'));
+  assert.ok(!linhasPix.some((l) => l.startsWith('Pix ')));
 });
 
 test('texto que não cabe quebra e o valor fica alinhado à direita', () => {
@@ -49,8 +69,10 @@ test('texto que não cabe quebra e o valor fica alinhado à direita', () => {
   assert.deepEqual(quebrar('x'.repeat(40)), ['x'.repeat(32), 'x'.repeat(8)]);
 });
 
-test('caracteres fora da tabela da impressora viram equivalentes simples', () => {
-  assert.equal(paraImpressora('“Sofá” – 2 lugares 😀 ŝ'), '"Sofá" - 2 lugares ? s');
+test('acentos e símbolos viram letras simples', () => {
+  assert.equal(paraImpressora('“Sofá” – 2 lugares 😀 ŝ'), '"Sofa" - 2 lugares ? s');
+  assert.equal(paraImpressora('Bazar de Móveis, Conceição, Antônio, ÚNICO'), 'Bazar de Moveis, Conceicao, Antonio, UNICO');
+  assert.equal(paraImpressora('Apto nº 3, 2ª casa'), 'Apto no 3, 2a casa');
   assert.equal(paraImpressora('R$ 1,00'), 'R$ 1,00');
 });
 

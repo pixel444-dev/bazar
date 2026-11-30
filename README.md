@@ -55,7 +55,9 @@ Para os celulares, abra *Configurações → Acesso dos celulares* e imprima a p
 ### Impressora de cupom (térmica MTP-II, bobina 57x40)
 
 A térmica fica ligada no USB do **notebook central** e o comprovante de todos os caixas sai nela,
-direto, sem janela de impressão (a central manda o cupom em comandos ESC/POS, com acentos).
+direto, sem janela de impressão (a central manda o cupom em comandos ESC/POS). O cupom sai sem
+acentos ("Moveis", "Joao") porque a MTP-II não tem todos: o "ó", por exemplo, some com as letras
+seguintes. Ele também é compacto (letra normal, linhas juntas) para gastar pouco papel.
 
 - No Windows ela aparece como a impressora **MTP-II** (driver "Generic / Text Only", porta USB).
   Se for montar num notebook novo: ligue a impressora no USB e rode no PowerShell
