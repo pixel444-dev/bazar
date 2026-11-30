@@ -34,6 +34,38 @@ Para os celulares, abra *Configurações → Acesso dos celulares* e imprima a p
 - A página de QR codes esconde os adaptadores virtuais (WSL, Hyper-V, VirtualBox). Se o notebook
   também estiver em outro Wi-Fi com internet, aparece um segundo endereço: imprima só o do `192.168.2.2`.
 
+## Treinamento da equipe
+
+Para a equipe aprender e testar à vontade existe uma **central de treinamento**, com equipe, clientes
+e estoque de mentira. Ela usa outro banco (pasta `treinamento\`) e outra porta (**3100**): nada feito
+nela chega ao `data\bazar.db` do dia do bazar.
+
+1. Dê dois cliques em **`treinamento.bat`**. A janela é **amarela** (a da central de verdade é preta).
+   Ela pode ficar ligada junto com a central de verdade.
+2. No notebook, abra `http://localhost:3100`. Nos celulares, use o mesmo endereço da central de
+   verdade trocando o final `:3000` por **`:3100`** (ex.: `http://192.168.2.2:3100`). A página
+   *Configurações → Acesso dos celulares* **do treino** já imprime os QR codes com a porta 3100.
+3. Entre com qualquer nome. PINs do treino: vendedores (Ana, Bruno, Carla, Diego, Elisa) **1111**,
+   caixas (Caixa 1, Caixa 2) **2222**, Admin **1234**.
+
+Como reconhecer: todas as telas do treino ficam **laranja** com a faixa "MODO TREINAMENTO" no alto,
+o nome do evento começa com "TREINAMENTO" e o comprovante sai com "TREINO - SEM VALOR".
+
+O que já vem pronto para praticar:
+
+- 140 etiquetas: 120 móveis de 19 tipos com preço (sofás, camas, guarda-roupas…) e **20 sem cadastro**
+  (do 121 ao 140) para treinar o cadastro rápido e o cadastro em lote.
+- 12 vendas pagas (dinheiro com troco, Pix, cartão, pagamento dividido e na entrega), 3 já entregues,
+  para o painel, o ranking, o fechamento do caixa e o romaneio terem o que mostrar.
+- 3 pedidos **esperando no caixa**, 1 **expirado** (para treinar o *Reativar*) e 1 cancelado.
+
+Para zerar e começar outra turma: *Admin → Configurações → Recomeçar treinamento*. Apaga tudo o que
+foi feito no treino e volta ao cenário acima (o banco do bazar não é tocado).
+
+O treino **não imprime na térmica** (o comprovante abre no navegador do caixa, para não gastar
+bobina) e **não faz backup no pendrive**. Para testar a térmica no treino, preencha *MTP-II* em
+*Configurações* da central de treino.
+
 ## Antes do bazar
 
 1. **Equipe, cidades e tipos:** cadastre vendedores, caixas (cada um com PIN), as cidades atendidas na entrega e os tipos de móvel que faltarem (também dá para criar um tipo na hora, pela opção "+ Novo tipo…" no cadastro do móvel).
@@ -105,6 +137,9 @@ seguintes. Ele também é compacto (letra normal, linhas juntas) para gastar pou
 
 - Node.js 22.13+ (usa o SQLite embutido `node:sqlite`). Única dependência: `qrcode`.
 - `npm start` liga a central; `npm test` roda os testes (inclui dois vendedores disputando o mesmo móvel).
-- `node server.js --porta 3100 --dados C:\outra\pasta` para testar sem mexer nos dados reais.
+- `node server.js --porta 3200 --dados C:\outra\pasta` para testar sem mexer nos dados reais.
+- `node server.js --treinamento` liga a central de treino (`src/treinamento.js`): pasta `treinamento\`,
+  porta 3100, dados de exemplo criados na primeira vez e cookie de login próprio (`sid_treino`). Ela se
+  recusa a abrir a pasta `data\`.
 - Código: `src/vendas.js` (reserva, pagamento, expiração), `src/catalogo.js` (móveis e cadastros),
   `src/app.js` (rotas HTTP), `public/` (telas).

@@ -164,7 +164,7 @@ function migrar(db) {
   });
 }
 
-function popular(db) {
+export function popular(db) {
   const inserir = db.prepare('INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)');
   for (const [chave, valor] of Object.entries(CONFIG_PADRAO)) inserir.run(chave, valor);
 

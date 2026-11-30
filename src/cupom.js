@@ -96,7 +96,9 @@ class Cupom {
 // dois tracejados e cada informação numa linha só sempre que couber.
 export function montarCupom(p, config = {}) {
   const c = new Cupom().bytes(INICIO, LINHAS_JUNTAS, CENTRO, NEGRITO);
-  c.paragrafo(config.nome_evento || 'Bazar').bytes(ESQUERDA);
+  c.paragrafo(config.nome_evento || 'Bazar');
+  if (config.treinamento) c.texto('*** TREINO - SEM VALOR ***\n');
+  c.bytes(ESQUERDA);
   c.linhas(linhaValor(`Pedido #${p.id}${p.status !== 'pago' ? ' NÃO PAGO' : ''}`, dataHora(p.pago_em ?? p.finalizado_em)));
   c.bytes(SEM_NEGRITO).tracejado();
 
@@ -128,6 +130,7 @@ export function montarCupom(p, config = {}) {
 export function montarTeste(config = {}) {
   const c = new Cupom().bytes(INICIO, CENTRO, NEGRITO, ALTO);
   c.paragrafo(config.nome_evento || 'Bazar').bytes(NORMAL, SEM_NEGRITO);
+  if (config.treinamento) c.texto('*** TREINO - SEM VALOR ***\n');
   c.texto('Teste da impressora de cupom\n').texto(`${dataHora(Date.now())}\n`).bytes(ESQUERDA).tracejado();
   c.texto('12345678901234567890123456789012\n');
   c.linhas(linhaValor('Os números acima devem caber numa linha só', reais(12345)));

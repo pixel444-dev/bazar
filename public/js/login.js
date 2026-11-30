@@ -1,4 +1,4 @@
-import { api, esc, botaoDoEnvio, PAGINA_INICIAL } from './comum.js';
+import { api, esc, botaoDoEnvio, marcarTreinamento, PAGINA_INICIAL } from './comum.js';
 
 const $ = (s) => document.querySelector(s);
 let escolhido = null;
@@ -14,8 +14,9 @@ const GRUPOS = [['vendedor', 'Vendedores'], ['caixa', 'Caixas'], ['admin', 'Admi
 
 async function carregar() {
   try {
-    const { nome_evento, usuarios } = await api('GET', '/api/login/usuarios');
+    const { nome_evento, usuarios, treinamento } = await api('GET', '/api/login/usuarios');
     $('#nome-evento').textContent = nome_evento;
+    marcarTreinamento(treinamento, $('main.login'));
     document.title = `Entrar · ${nome_evento}`;
     $('#usuarios').innerHTML = GRUPOS.map(([papel, titulo]) => {
       const lista = usuarios.filter((u) => u.papel === papel);

@@ -41,6 +41,7 @@
     const dinheiro = p.pagamentos.filter((x) => x.forma === 'dinheiro').reduce((s, x) => s + x.valor_centavos, 0);
     document.getElementById('cupom').innerHTML = `
       <h1>${esc(config.nome_evento)}</h1>
+      ${config.treinamento ? '<div class="centro"><b>*** TREINO · SEM VALOR ***</b></div>' : ''}
       <div class="centro pequeno">Comprovante de compra</div>
       <div class="pedido">#${p.id}</div>
       <div class="centro pequeno">${dataHora(p.pago_em ?? p.finalizado_em)}${p.status !== 'pago' ? ' · NÃO PAGO' : ''}</div>

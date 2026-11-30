@@ -54,6 +54,14 @@ main.largo { max-width: 1280px; }
 .topo-nav a { color: #fff; text-decoration: none; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: .9rem; }
 .topo-nav a[aria-current] { background: rgba(255, 255, 255, .2); }
 .topo-usuario { font-size: .9rem; color: rgba(255, 255, 255, .9); padding: 0 6px; }
+/* Central de treinamento: outra cor em tudo e uma faixa fixa no alto. */
+body.treinamento { --primaria: #b45309; --primaria-hover: #92400e; --primaria-clara: #fdf0dc; }
+.faixa-treino {
+  flex: 1 0 100%; order: -1; margin: -10px -16px 0; padding: 6px 16px;
+  background: repeating-linear-gradient(-45deg, #1d1b18 0 14px, #3a2a12 14px 28px);
+  color: #ffd27a; font-weight: 800; font-size: .85rem; letter-spacing: .02em; text-align: center;
+}
+.login > .faixa-treino { margin: 0 0 16px; border-radius: var(--raio); }
 .conexao { width: 12px; height: 12px; border-radius: 50%; background: #6be39a; box-shadow: 0 0 0 3px rgba(255, 255, 255, .25); flex: none; }
 body.desconectado .conexao { background: #ff7b6e; }
 body.desconectado::after {

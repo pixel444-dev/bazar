@@ -20,15 +20,25 @@ if (maior < 22 || (maior === 22 && menor < 13)) {
 }
 const { criarApp } = await import('./src/app.js');
 const { PIN_ADMIN_INICIAL } = await import('./src/db.js');
+const { PORTA_TREINAMENTO, EQUIPE_TREINO } = await import('./src/treinamento.js');
 
-// Uso: node server.js [--porta 3000] [--dados pasta]
+// Uso: node server.js [--porta 3000] [--dados pasta] [--treinamento]
+// --treinamento liga a central de treino: outra pasta (treinamento\), outra porta (3100) e dados de mentira.
 function argumento(nome, padrao) {
   const i = process.argv.indexOf(`--${nome}`);
   return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : padrao;
 }
 
-const porta = Number(argumento('porta', process.env.PORT || 3000));
-const pastaDados = path.resolve(argumento('dados', process.env.BAZAR_DADOS || path.join(raiz, 'data')));
+const treinamento = process.argv.includes('--treinamento');
+const pastaReal = path.resolve(process.env.BAZAR_DADOS || path.join(raiz, 'data'));
+const porta = Number(argumento('porta', treinamento ? PORTA_TREINAMENTO : process.env.PORT || 3000));
+const pastaDados = path.resolve(argumento('dados', treinamento ? path.join(raiz, 'treinamento') : pastaReal));
+// O treino apaga e inventa dados à vontade: jamais pode abrir o banco do dia do bazar.
+const dentro = (pai, filho) => !path.relative(pai, filho).startsWith('..') && !path.isAbsolute(path.relative(pai, filho));
+if (treinamento && (dentro(pastaReal, pastaDados) || dentro(pastaDados, pastaReal))) {
+  console.error(`\nO treinamento não pode usar a pasta ${pastaDados}: ela é (ou contém) a pasta dos dados reais do bazar.\n`);
+  process.exit(SAIDA_SEM_RELIGAR);
+}
 // O iniciar.bat só passa --abrir-navegador na primeira vez, para não abrir uma aba nova cada vez
 // que a central religa sozinha depois de um erro.
 const abrirNavegador = process.argv.includes('--abrir-navegador');
@@ -51,7 +61,7 @@ function registrarErroGrave(titulo, e) {
 
 let app;
 try {
-  app = criarApp({ pastaDados, pastaPublica: path.join(raiz, 'public') });
+  app = criarApp({ pastaDados, pastaPublica: path.join(raiz, 'public'), treinamento });
 } catch (e) {
   registrarErroGrave('Não consegui abrir o banco de dados', e);
   console.error(`Confira a pasta ${pastaDados}. Se o arquivo bazar.db estiver danificado, restaure um backup (veja o README).\n`);
@@ -69,7 +79,7 @@ for (const evento of ['uncaughtException', 'unhandledRejection']) {
 
 app.servidor.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
-    console.error(`\nA porta ${porta} já está em uso. A central já está aberta em outra janela?\n`);
+    console.error(`\nA porta ${porta} já está em uso. A central${treinamento ? ' de treinamento' : ''} já está aberta em outra janela?\n`);
   } else {
     console.error(e);
   }
@@ -80,7 +90,12 @@ app.servidor.listen(porta, '0.0.0.0', () => {
   const linha = '='.repeat(64);
   const enderecos = enderecosLocais(porta);
   console.log(`\n${linha}`);
-  console.log('  CENTRAL DO BAZAR LIGADA');
+  if (treinamento) {
+    console.log('  CENTRAL DE TREINAMENTO LIGADA (dados de mentira)');
+    console.log('  Nada feito aqui vai para o banco do bazar.');
+  } else {
+    console.log('  CENTRAL DO BAZAR LIGADA');
+  }
   console.log(linha);
   console.log(`  Neste notebook:  http://localhost:${porta}`);
   if (enderecos.length) {
@@ -91,9 +106,17 @@ app.servidor.listen(porta, '0.0.0.0', () => {
     console.log('  Conecte no Wi-Fi do roteador do bazar para os celulares acessarem.');
   }
   console.log(`  Dados em: ${pastaDados}`);
-  console.log(`  Primeiro acesso: usuário "Admin", PIN ${PIN_ADMIN_INICIAL} (troque depois!)`);
-  console.log('');
-  console.log('  NÃO FECHE ESTA JANELA durante o bazar.');
+  if (treinamento) {
+    const pin = (papel) => EQUIPE_TREINO.find((u) => u.papel === papel).pin;
+    console.log(`  PINs do treino: vendedores ${pin('vendedor')}, caixas ${pin('caixa')}, Admin ${PIN_ADMIN_INICIAL}`);
+    console.log('  Para zerar o treino: Admin > Configurações > Recomeçar treinamento.');
+    console.log('');
+    console.log('  Feche esta janela quando terminar o treino.');
+  } else {
+    console.log(`  Primeiro acesso: usuário "Admin", PIN ${PIN_ADMIN_INICIAL} (troque depois!)`);
+    console.log('');
+    console.log('  NÃO FECHE ESTA JANELA durante o bazar.');
+  }
   console.log(`${linha}\n`);
   if (abrirNavegador) abrirNoNavegador(`http://localhost:${porta}`);
 });

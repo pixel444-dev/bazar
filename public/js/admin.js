@@ -435,6 +435,22 @@ $('#fazer-backup').addEventListener('click', async () => {
   }
 });
 
+// ---------- Central de treinamento ----------
+
+$('#cartao-treino').hidden = !config.treinamento;
+$('#recomecar-treino').addEventListener('click', async (e) => {
+  if (!confirm('Apagar tudo o que foi feito no treino e voltar aos dados de exemplo?\n\n(O banco do bazar não é tocado.)')) return;
+  e.target.disabled = true;
+  try {
+    await api('POST', '/api/admin/treinamento/recomecar');
+    alert('Treinamento recomeçado. Entre de novo com o Admin (PIN 1234).');
+    location.href = '/';
+  } catch (erro) {
+    aviso(erro.message, 'erro');
+    e.target.disabled = false;
+  }
+});
+
 // ---------- Abas e atualização ----------
 
 const CARREGAR = { painel: carregarPainel, moveis: carregarMoveis, entregas: carregarEntregas, cadastros: carregarCadastros, config: carregarConfig };

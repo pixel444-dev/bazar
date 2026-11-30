@@ -9,6 +9,7 @@ import * as relatorios from './relatorios.js';
 import { criarBackup } from './backup.js';
 import * as cupom from './cupom.js';
 import { enderecosLocais, textoWifi } from './rede.js';
+import { popularTreinamento, recomecarTreinamento, precisaPopular } from './treinamento.js';
 import { conferePin, novoToken } from './seguranca.js';
 import { ErroHttp, codigoFmt, traduzirErroBanco } from './util.js';
 
@@ -31,10 +32,14 @@ const TODOS = ['vendedor', 'caixa', 'admin'];
 const CAIXA = ['caixa', 'admin'];
 const ADMIN = ['admin'];
 
-export function criarApp({ pastaDados, pastaPublica, timers = true }) {
+// `treinamento`: central de treino, com dados de mentira, separada da central do bazar.
+export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento = false }) {
   const pastaComprovantes = path.join(pastaDados, 'comprovantes');
   fs.mkdirSync(pastaComprovantes, { recursive: true });
   const db = abrirBanco(path.join(pastaDados, 'bazar.db'));
+  // O navegador guarda o login por endereço, sem olhar a porta: com nomes diferentes, entrar no
+  // treino pelo celular não desloga a pessoa da central de verdade (e vice-versa).
+  const COOKIE = treinamento ? 'sid_treino' : 'sid';
 
   // ---- Avisos em tempo real (Server-Sent Events) ----
   const ouvintes = new Set();
@@ -57,7 +62,11 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
 
   const vendas = criarVendas(db, aoMudar);
   const catalogo = criarCatalogo(db, aoMudar);
-  const backup = criarBackup(db, pastaDados, () => lerConfig(db).backup_pasta);
+  // O treino nunca copia para o pendrive: o bazar_ULTIMO.db de lá é o backup do banco de verdade.
+  const backup = criarBackup(db, pastaDados, () => (treinamento ? '' : lerConfig(db).backup_pasta));
+  if (treinamento && precisaPopular(db)) popularTreinamento(db, vendas);
+  // O cupom e o teste da térmica saem marcados para ninguém confundir com uma venda de verdade.
+  const configCupom = () => ({ ...lerConfig(db), treinamento });
 
   // ---- Rotas ----
   const rotas = [];
@@ -69,6 +78,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
   // Sessão
   rota('GET', '/api/login/usuarios', null, () => ({
     nome_evento: lerConfig(db).nome_evento,
+    treinamento,
     usuarios: db.prepare(`SELECT id, nome, papel FROM usuarios WHERE ativo = 1
                           ORDER BY CASE papel WHEN 'vendedor' THEN 1 WHEN 'caixa' THEN 2 ELSE 3 END, nome`).all(),
   }));
@@ -90,13 +100,13 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
     errosDeLogin.delete(ip);
     const token = novoToken();
     db.prepare('INSERT INTO sessoes (token, usuario_id, criado_em) VALUES (?, ?, ?)').run(token, u.id, Date.now());
-    res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${DURACAO_SESSAO_MS / 1000}`);
+    res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${DURACAO_SESSAO_MS / 1000}`);
     return { id: u.id, nome: u.nome, papel: u.papel };
   });
 
   rota('POST', '/api/logout', TODOS, ({ req, res }) => {
-    db.prepare('DELETE FROM sessoes WHERE token = ?').run(lerCookies(req).sid ?? '');
-    res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+    db.prepare('DELETE FROM sessoes WHERE token = ?').run(lerCookies(req)[COOKIE] ?? '');
+    res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
     return { ok: true };
   });
 
@@ -112,6 +122,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
       cidades: catalogo.listarCidades(),
       // Com impressora configurada, o comprovante sai direto na térmica ligada na central.
       cupom_na_central: Boolean(c.impressora_cupom),
+      treinamento,
       servidor_agora: Date.now(),
     };
   });
@@ -167,7 +178,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
   rota('POST', '/api/pedidos/:id/reativar', CAIXA, ({ usuario, params }) => vendas.reativar(usuario, params.id));
   rota('POST', '/api/pedidos/:id/pagar', CAIXA, ({ usuario, params, corpo }) => vendas.pagar(usuario, params.id, corpo));
   rota('POST', '/api/pedidos/:id/imprimir', CAIXA, async ({ params }) => {
-    const config = lerConfig(db);
+    const config = configCupom();
     if (!config.impressora_cupom) throw new ErroHttp(400, 'Nenhuma impressora de cupom configurada. Veja em Configurações.');
     await cupom.imprimir(config.impressora_cupom, cupom.montarCupom(vendas.exigirPedido(params.id), config));
   });
@@ -232,10 +243,17 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
   rota('GET', '/api/admin/config', ADMIN, () => lerConfig(db));
   rota('PUT', '/api/admin/config', ADMIN, ({ corpo }) => catalogo.salvarConfig(corpo));
   rota('POST', '/api/admin/impressora/teste', ADMIN, async ({ corpo }) => {
-    const config = lerConfig(db);
+    const config = configCupom();
     const impressora = String(corpo.impressora ?? '').trim() || config.impressora_cupom;
     if (!impressora) throw new ErroHttp(400, 'Informe o nome da impressora de cupom.');
     await cupom.imprimir(impressora, cupom.montarTeste(config));
+  });
+
+  // Só existe na central de treino: volta tudo ao cenário de exemplo (desloga todo mundo).
+  rota('POST', '/api/admin/treinamento/recomecar', ADMIN, () => {
+    if (!treinamento) throw new ErroHttp(403, 'Isso só existe na central de treinamento.');
+    recomecarTreinamento(db, vendas, pastaDados);
+    aoMudar();
   });
 
   // Administração: backup e acesso
@@ -263,7 +281,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true }) {
   }
 
   function usuarioDaSessao(req) {
-    const token = lerCookies(req).sid;
+    const token = lerCookies(req)[COOKIE];
     if (!token) return null;
     return db.prepare(`SELECT u.id, u.nome, u.papel FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
                        WHERE s.token = ? AND u.ativo = 1 AND s.criado_em > ?`).get(token, Date.now() - DURACAO_SESSAO_MS) ?? null;

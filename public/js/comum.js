@@ -206,13 +206,27 @@ export function atualizarContadores() {
       continue;
     }
     const s = Math.ceil(ms / 1000);
-    el.textContent = `Reserva: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    // Reservas longas (até 4 h nas Configurações, 12 h nos pedidos de exemplo do treino) em horas.
+    el.textContent = s >= 3600
+      ? `Reserva: ${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`
+      : `Reserva: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     el.classList.toggle('urgente', ms < 5 * 60_000);
   }
 }
 setInterval(atualizarContadores, 1000);
 
 // ---------- Página ----------
+
+// Na central de treinamento tudo fica laranja e com uma faixa no alto, para ninguém
+// confundir com a central de verdade no dia do bazar.
+export function marcarTreinamento(ativo, onde = document.getElementById('topo')) {
+  if (!ativo) return;
+  document.body.classList.add('treinamento');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#b45309');
+  if (!onde || onde.querySelector('.faixa-treino')) return;
+  onde.insertAdjacentHTML('afterbegin',
+    '<div class="faixa-treino">MODO TREINAMENTO · dados de mentira, nada aqui vale para o bazar</div>');
+}
 
 function montarTopo(usuario, titulo, config) {
   const topo = document.getElementById('topo');
@@ -231,6 +245,7 @@ function montarTopo(usuario, titulo, config) {
       <span class="topo-usuario">${esc(usuario.nome)}</span>
       <button id="sair" class="botao pequeno secundario">Sair</button>
     </nav>`;
+  marcarTreinamento(config.treinamento, topo);
   document.getElementById('sair').addEventListener('click', async () => {
     await api('POST', '/api/logout').catch(() => {});
     location.href = '/';
