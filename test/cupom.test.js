@@ -32,7 +32,7 @@ test('cupom cabe em 32 colunas e sai sem acentos', () => {
   for (const l of linhas) assert.ok(l.length <= COLUNAS, `linha passou de ${COLUNAS} colunas: "${l}"`);
   const tudo = linhas.join('\n');
   assert.match(tudo, /^ *Bazar de Moveis$/m);
-  assert.match(tudo, /^Pedido #47 +\d\d\/\d\d\/26 \d\d:\d\d$/m);
+  assert.match(tudo, /^ *\d\d\/\d\d\/26 \d\d:\d\d$/m);
   assert.match(tudo, /Joao da Conceicao/);
   assert.match(tudo, /Comoda/);
   assert.match(tudo, /^Dinheiro +R\$ 350,00$/m);
@@ -46,13 +46,26 @@ test('cupom cabe em 32 colunas e sai sem acentos', () => {
   assert.ok(!tudo.includes('?'));
 });
 
+test('número do pedido sai em letra grande e centralizado', () => {
+  const texto = montarCupom(pedido, config).toString('latin1');
+  assert.ok(texto.includes('\x1d!\x11Pedido #47\n\x1d!\x00'), 'Pedido #47 em letra dupla');
+  assert.ok(texto.lastIndexOf('\x1ba\x01', texto.indexOf('Pedido #47')) > texto.lastIndexOf('\x1ba\x00', texto.indexOf('Pedido #47')), 'centralizado');
+  assert.doesNotMatch(texto, /NAO PAGO/);
+  const naoPago = linhasImpressas(montarCupom({ ...pedido, status: 'aberto', pago_em: null }, config));
+  assert.ok(naoPago.includes('NAO PAGO'));
+  // Em letra dupla cabem 16 colunas: números grandes ainda cabem numa linha só.
+  const grande = linhasImpressas(montarCupom({ ...pedido, id: 123456 }, config));
+  assert.ok(grande.includes('Pedido #123456'));
+});
+
 test('cupom gasta pouco papel', () => {
-  // Linhas juntas e nenhum texto em letra dupla ou alta.
+  // Linhas juntas; letra dupla só no número do pedido.
   const buf = montarCupom(pedido, config);
   assert.ok(buf.includes(Buffer.from([0x1b, 0x33, 26])));
-  assert.ok(!buf.includes(Buffer.from([0x1d, 0x21])), 'sem letra dupla/alta');
+  const tamanhos = buf.toString('latin1').match(/\x1d!./gs);
+  assert.deepEqual(tamanhos, ['\x1d!\x11', '\x1d!\x00'], 'letra dupla só uma vez');
   const impressas = linhasImpressas(buf).filter((l) => l.trim());
-  assert.ok(impressas.length <= 18, `cupom com ${impressas.length} linhas:\n${impressas.join('\n')}`);
+  assert.ok(impressas.length <= 19, `cupom com ${impressas.length} linhas:\n${impressas.join('\n')}`);
 
   // Pix à vista: a forma de pagamento vai na própria linha do total.
   const pix = { ...pedido, itens: pedido.itens.slice(1), total_centavos: 40000, troco_centavos: 0, pagamentos: [{ forma: 'pix', valor_centavos: 40000 }] };

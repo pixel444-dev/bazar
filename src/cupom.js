@@ -19,6 +19,8 @@ const CENTRO = [ESC, 0x61, 1];
 const NEGRITO = [ESC, 0x45, 1];
 const SEM_NEGRITO = [ESC, 0x45, 0];
 const ALTO = [GS, 0x21, 0x01];
+// Letra com o dobro da largura e da altura: 16 colunas por linha.
+const GRANDE = [GS, 0x21, 0x11];
 const NORMAL = [GS, 0x21, 0x00];
 // Para gastar menos papel: linhas mais juntas (26 pontos; a letra tem 24, o padrão é ~32).
 const LINHAS_JUNTAS = [ESC, 0x33, 26];
@@ -92,15 +94,17 @@ class Cupom {
   buffer() { return Buffer.concat(this.partes); }
 }
 
-// Feito para gastar pouco papel: tudo em letra normal (destaques só em negrito), linhas juntas,
-// dois tracejados e cada informação numa linha só sempre que couber.
+// Feito para gastar pouco papel: letra normal (destaques só em negrito), linhas juntas, dois
+// tracejados e cada informação numa linha só sempre que couber. A exceção é o número do pedido,
+// em letra grande, porque é por ele que a equipe acha a venda na hora da entrega.
 export function montarCupom(p, config = {}) {
   const c = new Cupom().bytes(INICIO, LINHAS_JUNTAS, CENTRO, NEGRITO);
   c.paragrafo(config.nome_evento || 'Bazar');
   if (config.treinamento) c.texto('*** TREINO - SEM VALOR ***\n');
-  c.bytes(ESQUERDA);
-  c.linhas(linhaValor(`Pedido #${p.id}${p.status !== 'pago' ? ' NÃO PAGO' : ''}`, dataHora(p.pago_em ?? p.finalizado_em)));
-  c.bytes(SEM_NEGRITO).tracejado();
+  c.bytes(GRANDE).paragrafo(`Pedido #${p.id}`, COLUNAS / 2).bytes(NORMAL);
+  if (p.status !== 'pago') c.texto('NÃO PAGO\n');
+  c.bytes(SEM_NEGRITO).paragrafo(dataHora(p.pago_em ?? p.finalizado_em));
+  c.bytes(ESQUERDA).tracejado();
 
   for (const i of p.itens) {
     c.linhas(linhaValor(`${codigoFmt(i.codigo)} ${i.tipo_nome}${i.descricao ? ` ${i.descricao}` : ''}`, reais(i.preco_centavos)));
