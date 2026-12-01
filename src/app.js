@@ -7,6 +7,7 @@ import { criarVendas } from './vendas.js';
 import { criarCatalogo } from './catalogo.js';
 import * as relatorios from './relatorios.js';
 import { criarBackup } from './backup.js';
+import { criarChamados } from './chamados.js';
 import * as cupom from './cupom.js';
 import { enderecosLocais, textoWifi } from './rede.js';
 import { popularTreinamento, recomecarTreinamento, precisaPopular } from './treinamento.js';
@@ -42,11 +43,11 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   const COOKIE = treinamento ? 'sid_treino' : 'sid';
 
   // ---- Avisos em tempo real (Server-Sent Events) ----
-  const ouvintes = new Set();
+  const ouvintes = new Map(); // conexão → id de quem está com a tela aberta
   let avisoPendente = null;
   let mudouDesdeBackup = false;
   function avisarTodos(linha) {
-    for (const res of ouvintes) {
+    for (const res of ouvintes.keys()) {
       if (res.writableEnded || res.destroyed) ouvintes.delete(res);
       else res.write(linha);
     }
@@ -61,6 +62,9 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   }
 
   const vendas = criarVendas(db, aoMudar);
+  // Chamado não mexe no banco: só avisa as telas (evento próprio, que não recarrega tudo).
+  const chamados = criarChamados(db, () => avisarTodos('event: chamado\ndata: 1\n\n'));
+  const estaConectado = (usuarioId) => [...ouvintes.values()].includes(usuarioId);
   const catalogo = criarCatalogo(db, aoMudar);
   // O treino nunca copia para o pendrive: o bazar_ULTIMO.db de lá é o backup do banco de verdade.
   const backup = criarBackup(db, pastaDados, () => (treinamento ? '' : lerConfig(db).backup_pasta));
@@ -127,14 +131,14 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
     };
   });
 
-  rota('GET', '/api/eventos', TODOS, ({ res }) => {
+  rota('GET', '/api/eventos', TODOS, ({ res, usuario }) => {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
     });
     res.write('retry: 2000\n\n');
-    ouvintes.add(res);
+    ouvintes.set(res, usuario.id);
     res.on('close', () => ouvintes.delete(res));
     res.on('error', () => ouvintes.delete(res));
     return SEM_RESPOSTA;
@@ -207,6 +211,19 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
     res.end(foto);
     return SEM_RESPOSTA;
   });
+
+  // Caixa chamando vendedor. `conectado`: o vendedor está com o sistema aberto na tela agora
+  // (celular bloqueado ou navegador em segundo plano fecha a conexão; o aviso aparece quando ele abrir).
+  rota('GET', '/api/vendedores', CAIXA, () => db.prepare(`SELECT id, nome FROM usuarios
+      WHERE ativo = 1 AND papel = 'vendedor' ORDER BY nome`).all().map((v) => ({ ...v, conectado: estaConectado(v.id) })));
+  rota('GET', '/api/chamados', TODOS, ({ usuario }) => chamados.listar(usuario)
+    .map((c) => ({ ...c, conectado: estaConectado(c.vendedor_id) })));
+  rota('POST', '/api/chamados', CAIXA, ({ usuario, corpo }) => {
+    const c = chamados.chamar(usuario, corpo);
+    return { ...c, conectado: estaConectado(c.vendedor_id) };
+  });
+  rota('POST', '/api/chamados/:id/responder', TODOS, ({ usuario, params }) => chamados.responder(usuario, params.id));
+  rota('POST', '/api/chamados/:id/cancelar', CAIXA, ({ usuario, params }) => chamados.cancelar(usuario, params.id));
 
   // Relatórios
   rota('GET', '/api/relatorios/resumo', CAIXA, () => {
@@ -435,7 +452,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
       mudouDesdeBackup = true;
       fazerBackupSeMudou();
     }
-    for (const res of ouvintes) res.end();
+    for (const res of ouvintes.keys()) res.end();
     servidor.closeAllConnections?.();
     await new Promise((resolve) => servidor.close(() => resolve()));
     db.close();

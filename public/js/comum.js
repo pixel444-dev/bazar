@@ -157,7 +157,8 @@ function marcarConexao(ok) {
   if (el) el.title = ok ? 'Conectado à central' : 'Sem conexão com a central';
 }
 
-export function ouvirMudancas(aoMudar) {
+// `eventos`: { nome: função } para avisos com nome próprio (ex.: 'chamado'), que não recarregam a tela toda.
+export function ouvirMudancas(aoMudar, eventos = {}) {
   let espera;
   let fonte = null;
   let religar;
@@ -170,6 +171,7 @@ export function ouvirMudancas(aoMudar) {
     fonte?.close();
     fonte = new EventSource('/api/eventos');
     fonte.onmessage = disparar;
+    for (const [nome, fn] of Object.entries(eventos)) fonte.addEventListener(nome, fn);
     fonte.onopen = () => {
       marcarConexao(true);
       disparar();

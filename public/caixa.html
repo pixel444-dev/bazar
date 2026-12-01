@@ -18,6 +18,14 @@
   <main class="largo">
     <section data-painel="pedidos" class="caixa-grade">
       <aside class="cartao">
+        <div class="chamar-vendedor">
+          <button id="abrir-chamar" class="botao secundario largo" type="button" aria-expanded="false">📣 Chamar vendedor ao caixa</button>
+          <div id="escolher-vendedor" hidden>
+            <p class="dica">Toque em quem você quer chamar. Aparece um aviso no celular dele. Bolinha verde: está com o sistema aberto agora.</p>
+            <div id="lista-vendedores" class="chips"></div>
+          </div>
+          <div id="meus-chamados"></div>
+        </div>
         <form id="form-busca" autocomplete="off">
           <label for="busca">Número do pedido, nome ou telefone</label>
           <div class="linha-input">

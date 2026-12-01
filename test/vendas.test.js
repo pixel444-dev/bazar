@@ -379,6 +379,30 @@ test('transação que sobrou aberta não trava as próximas', async () => {
   db.close();
 });
 
+test('caixa chama o vendedor e o vendedor responde que está indo', async () => {
+  const anaId = ok(await ana.req('GET', '/api/eu')).id;
+  assert.equal((await ana.req('POST', '/api/chamados', { vendedor_id: anaId })).status, 403, 'vendedor não chama ninguém');
+  const vendedores = ok(await carla.req('GET', '/api/vendedores'));
+  assert.deepEqual(vendedores.map((v) => v.nome), ['Ana', 'Beto']);
+  assert.equal(vendedores[0].conectado, false);
+
+  const c = ok(await carla.req('POST', '/api/chamados', { vendedor_id: anaId, pedido_id: pedidoAna.id }));
+  assert.equal(c.caixa_nome, 'Carla');
+  assert.equal(c.cliente_nome, 'Maria Souza');
+  // Chamar de novo só renova: continua um chamado só.
+  const c2 = ok(await carla.req('POST', '/api/chamados', { vendedor_id: anaId, pedido_id: pedidoAna.id }));
+  assert.deepEqual(ok(await ana.req('GET', '/api/chamados')).map((x) => x.id), [c2.id]);
+  assert.deepEqual(ok(await beto.req('GET', '/api/chamados')), [], 'Beto não vê o chamado da Ana');
+  assert.equal((await beto.req('POST', `/api/chamados/${c2.id}/responder`)).status, 403);
+
+  ok(await ana.req('POST', `/api/chamados/${c2.id}/responder`));
+  assert.deepEqual(ok(await ana.req('GET', '/api/chamados')), [], 'some do celular depois de responder');
+  const doCaixa = ok(await carla.req('GET', '/api/chamados'));
+  assert.equal(doCaixa.length, 1);
+  assert.ok(doCaixa[0].respondido_em, 'caixa vê que ela está vindo');
+  assert.equal((await carla.req('POST', '/api/chamados', { vendedor_id: 99999 })).status, 404);
+});
+
 // Fica por último: bloqueia novos logins deste endereço por 30 s.
 test('muitos PINs errados seguidos fazem esperar antes de tentar de novo', async () => {
   const intruso = cliente();

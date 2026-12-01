@@ -313,9 +313,86 @@ async function carregarRanking() {
   posicoesAntes = new Map(lista.map((v) => [v.id, v.posicao]));
 }
 
+// ---------- Caixa chamando ----------
+
+// O navegador só deixa tocar som depois de um toque na tela: o primeiro toque prepara o som.
+let somCtx = null;
+document.addEventListener('pointerdown', () => {
+  try {
+    somCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (somCtx.state === 'suspended') somCtx.resume();
+  } catch { /* celular sem som pelo navegador */ }
+}, { passive: true });
+
+function tocarChamado() {
+  if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
+  if (!somCtx || somCtx.state !== 'running') return;
+  // "Dim-dom" duas vezes.
+  [[880, 0], [660, 0.22], [880, 0.6], [660, 0.82]].forEach(([freq, quando]) => {
+    const osc = somCtx.createOscillator();
+    const vol = somCtx.createGain();
+    const t = somCtx.currentTime + quando;
+    osc.frequency.value = freq;
+    vol.gain.setValueAtTime(0.0001, t);
+    vol.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+    vol.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    osc.connect(vol).connect(somCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.22);
+  });
+}
+
+let chamadosNaTela = '';
+let repetirToque = null;
+
+async function carregarChamados() {
+  const lista = await api('GET', '/api/chamados');
+  const chave = lista.map((c) => c.id).join(',');
+  if (chave === chamadosNaTela) return;
+  const novo = lista.some((c) => !chamadosNaTela.split(',').includes(String(c.id)));
+  chamadosNaTela = chave;
+  let tela = document.getElementById('chamado-tela');
+  clearInterval(repetirToque);
+  if (!lista.length) {
+    tela?.remove();
+    return;
+  }
+  if (!tela) {
+    tela = document.createElement('div');
+    tela.id = 'chamado-tela';
+    tela.className = 'chamado-tela';
+    tela.setAttribute('role', 'alertdialog');
+    tela.setAttribute('aria-modal', 'true');
+    document.body.append(tela);
+    tela.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-indo]');
+      if (!b) return;
+      b.disabled = true;
+      try {
+        await api('POST', `/api/chamados/${b.dataset.indo}/responder`);
+      } catch (erro) {
+        aviso(erro.message, 'erro');
+      }
+      carregarChamados().catch(() => {});
+    });
+  }
+  tela.innerHTML = lista.map((c) => `
+    <div class="chamado-cartao">
+      <div class="chamado-icone">📣</div>
+      <p class="chamado-titulo"><strong>${esc(c.caixa_nome)}</strong> está chamando você no caixa</p>
+      ${c.pedido_id ? `<p class="chamado-pedido">Pedido <strong>#${c.pedido_id}</strong>${c.cliente_nome ? ` · ${esc(c.cliente_nome)}` : ''}</p>` : ''}
+      <p class="suave">Chamou às ${hora(c.criado_em)}</p>
+      <button class="botao primario grande" data-indo="${c.id}">Estou indo</button>
+    </div>`).join('');
+  if (novo) tocarChamado();
+  // Enquanto ninguém responde, toca de novo a cada 20 s.
+  repetirToque = setInterval(tocarChamado, 20_000);
+}
+
 // ---------- Atualização ----------
 
 async function atualizar() {
+  carregarChamados().catch(() => {});
   try {
     if (etapa !== 'pronto' || aba !== 'vender') await carregarRascunho();
     if (aba === 'minhas') await carregarMinhas();
@@ -331,4 +408,4 @@ const mostrarAba = ativarAbas((nome) => {
   aba = nome;
   atualizar();
 });
-ouvirMudancas(atualizar);
+ouvirMudancas(atualizar, { chamado: () => carregarChamados().catch(() => {}) });

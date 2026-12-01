@@ -153,7 +153,8 @@ function desenharDetalhe(p) {
   $('#detalhe').innerHTML = `
     <div class="detalhe-topo"><h2>Pedido #${p.id}</h2>${seloStatus(p.status)}</div>
     <p class="suave">Vendedor: <strong>${esc(p.vendedor_nome)}</strong> · ${dataHora(p.finalizado_em)}
-      ${p.status === 'aguardando' ? ` · <span class="contador" data-expira="${p.expira_em}"></span>` : ''}</p>
+      ${p.status === 'aguardando' ? ` · <span class="contador" data-expira="${p.expira_em}"></span>` : ''}
+      ${p.vendedor_id !== usuario.id ? `<button class="botao pequeno secundario" id="chamar-do-pedido">📣 Chamar ${esc(p.vendedor_nome)}</button>` : ''}</p>
 
     <section class="bloco" id="bloco-cliente">${blocoCliente(p)}</section>
 
@@ -225,6 +226,7 @@ function ligarDetalhe(p) {
   if (form) ligarPagamento(form, p);
 
   detalhe.querySelector('#imprimir')?.addEventListener('click', () => imprimirComprovante(p.id));
+  detalhe.querySelector('#chamar-do-pedido')?.addEventListener('click', (e) => chamarVendedor(p.vendedor_id, p.id, e.currentTarget));
 
   detalhe.querySelector('#reativar')?.addEventListener('click', async () => {
     try {
@@ -386,9 +388,103 @@ async function carregarFechamento() {
     </div>`;
 }
 
+// ---------- Chamar vendedor ----------
+
+let chamados = [];
+let respondidosVistos = null; // ids de chamados já respondidos, para avisar só uma vez
+
+const haQuanto = (ms) => {
+  const min = Math.floor((Date.now() - ms) / 60_000);
+  return min < 1 ? 'agora' : `há ${min} min`;
+};
+
+async function chamarVendedor(vendedorId, pedidoId, botao) {
+  if (botao) botao.disabled = true;
+  try {
+    const c = await api('POST', '/api/chamados', { vendedor_id: vendedorId, pedido_id: pedidoId });
+    aviso(c.conectado
+      ? `Chamando ${c.vendedor_nome}: o aviso apareceu no celular.`
+      : `Chamando ${c.vendedor_nome}. O celular está bloqueado ou com o sistema fechado: o aviso aparece assim que abrir.`,
+    c.conectado ? 'ok' : 'info', 7000);
+    $('#escolher-vendedor').hidden = true;
+    $('#abrir-chamar').setAttribute('aria-expanded', 'false');
+    await carregarChamados();
+  } catch (erro) {
+    aviso(erro.message, 'erro');
+  } finally {
+    if (botao) botao.disabled = false;
+  }
+}
+
+function desenharChamados() {
+  $('#meus-chamados').innerHTML = chamados.filter((c) => c.caixa_id === usuario.id).map((c) => `
+    <div class="chamado ${c.respondido_em ? 'respondido' : ''}">
+      <div>
+        ${c.respondido_em
+          ? `<strong>✓ ${esc(c.vendedor_nome)} está vindo</strong>`
+          : `<strong>Chamando ${esc(c.vendedor_nome)}…</strong>`}
+        <small>${c.pedido_id ? `Pedido #${c.pedido_id} · ` : ''}${haQuanto(c.criado_em)}${!c.respondido_em && !c.conectado ? ' · celular fechado, vê quando abrir' : ''}</small>
+      </div>
+      ${c.respondido_em ? '' : `<span class="grupo-botoes">
+        <button class="botao pequeno secundario" data-rechamar="${c.vendedor_id}" data-pedido="${c.pedido_id ?? ''}">Chamar de novo</button>
+        <button class="botao pequeno perigo-texto" data-cancelar-chamado="${c.id}">Cancelar</button>
+      </span>`}
+    </div>`).join('');
+}
+
+async function carregarChamados() {
+  chamados = await api('GET', '/api/chamados');
+  const respondidos = chamados.filter((c) => c.caixa_id === usuario.id && c.respondido_em);
+  if (respondidosVistos) {
+    for (const c of respondidos) if (!respondidosVistos.has(c.id)) aviso(`✓ ${c.vendedor_nome} viu o chamado e está vindo ao caixa.`, 'ok', 8000);
+  }
+  respondidosVistos = new Set(respondidos.map((c) => c.id));
+  desenharChamados();
+}
+setInterval(desenharChamados, 30_000); // atualiza o "há X min"
+
+$('#abrir-chamar').addEventListener('click', async () => {
+  const caixa = $('#escolher-vendedor');
+  if (!caixa.hidden) {
+    caixa.hidden = true;
+    $('#abrir-chamar').setAttribute('aria-expanded', 'false');
+    return;
+  }
+  try {
+    const vendedores = await api('GET', '/api/vendedores');
+    $('#lista-vendedores').innerHTML = vendedores.length
+      ? vendedores.map((v) => `<button class="chip" data-chamar="${v.id}" title="${v.conectado ? 'Com o sistema aberto no celular' : 'Celular bloqueado ou sistema fechado'}">
+          <span class="ponto ${v.conectado ? 'on' : ''}"></span>${esc(v.nome)}</button>`).join('')
+      : '<span class="suave">Nenhum vendedor cadastrado.</span>';
+    caixa.hidden = false;
+    $('#abrir-chamar').setAttribute('aria-expanded', 'true');
+  } catch (erro) {
+    aviso(erro.message, 'erro');
+  }
+});
+
+$('#lista-vendedores').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-chamar]');
+  if (b) chamarVendedor(Number(b.dataset.chamar), null, b);
+});
+
+$('#meus-chamados').addEventListener('click', async (e) => {
+  const de = e.target.closest('[data-rechamar]');
+  if (de) return chamarVendedor(Number(de.dataset.rechamar), Number(de.dataset.pedido) || null, de);
+  const cancelar = e.target.closest('[data-cancelar-chamado]');
+  if (!cancelar) return;
+  try {
+    await api('POST', `/api/chamados/${cancelar.dataset.cancelarChamado}/cancelar`);
+    await carregarChamados();
+  } catch (erro) {
+    aviso(erro.message, 'erro');
+  }
+});
+
 // ---------- Atualização ----------
 
 async function atualizar() {
+  carregarChamados().catch(() => {});
   try {
     if (aba === 'pedidos') {
       await carregarLista();
@@ -405,5 +501,5 @@ ativarAbas((nome) => {
   aba = nome;
   atualizar();
 });
-ouvirMudancas(atualizar);
+ouvirMudancas(atualizar, { chamado: () => carregarChamados().catch(() => {}) });
 $('#busca').focus();

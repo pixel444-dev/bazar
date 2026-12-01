@@ -86,6 +86,13 @@ navegador do caixa.
 - **Ranking:** na aba *Ranking* do celular, cada vendedor vê a classificação ao vivo (valor vendido e móveis),
   em que lugar está e quanto falta para alcançar o próximo. Só conta venda já paga no caixa; se o vendedor
   subir de posição, aparece um aviso na tela mesmo que ele esteja em outra aba.
+- **Chamar vendedor:** se surgir uma dúvida que só o vendedor responde, o caixa aperta
+  *📣 Chamar vendedor ao caixa* e escolhe quem (bolinha verde = está com o sistema aberto agora), ou,
+  com o pedido aberto, *📣 Chamar Ana* ao lado do nome do vendedor. No celular do vendedor aparece um aviso
+  em tela cheia, com vibração e som, dizendo qual caixa chamou e o pedido. Ele toca em *Estou indo* e o
+  caixa vê "Ana está vindo". Sem internet não há notificação com o celular bloqueado: o aviso aparece
+  assim que o vendedor desbloquear e abrir o sistema (o chamado espera até 10 minutos).
+  O som e a vibração só funcionam depois que o vendedor tocou na tela uma vez desde que abriu a página.
 - A reserva vale **20 minutos** (configurável). Se o cliente demorar na fila e expirar, o caixa clica em
   *Reativar*: o sistema reserva de novo o que ainda estiver livre.
 - **Pagamento na entrega:** o cliente paga ao entregador quando recebe o móvel. O caixa lança o valor no
