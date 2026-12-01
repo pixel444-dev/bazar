@@ -247,6 +247,13 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   rota('POST', '/api/admin/moveis/lote', ADMIN, ({ corpo }) => catalogo.cadastrarLote(corpo));
   rota('PUT', '/api/admin/moveis/:codigo', ADMIN, ({ params, corpo }) => catalogo.atualizarMovel(params.codigo, corpo));
 
+  // Administração: conferência do galpão pelo celular
+  rota('POST', '/api/admin/conferencia/moveis/:codigo', ADMIN, ({ params }) => catalogo.conferir(params.codigo));
+  rota('DELETE', '/api/admin/conferencia/moveis/:codigo', ADMIN, ({ params }) => catalogo.desconferir(params.codigo));
+  rota('POST', '/api/admin/conferencia/moveis/:codigo/tirar', ADMIN, ({ params }) => catalogo.tirarDoCadastro(params.codigo));
+  rota('POST', '/api/admin/conferencia/tirar-nao-achados', ADMIN, () => catalogo.tirarNaoAchados());
+  rota('POST', '/api/admin/conferencia/recomecar', ADMIN, () => catalogo.recomecarConferencia());
+
   // Administração: cadastros
   rota('POST', '/api/admin/tipos', ADMIN, ({ corpo }) => catalogo.criarTipo(corpo.nome));
   rota('PUT', '/api/admin/tipos/:id', ADMIN, ({ params, corpo }) => catalogo.renomearTipo(params.id, corpo.nome));

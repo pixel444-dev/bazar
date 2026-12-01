@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1d6b57">
+  <title>Conferência · Bazar</title>
+  <link rel="icon" href="/icone.svg">
+  <link rel="stylesheet" href="/css/estilo.css">
+  <script type="module" src="/js/conferencia.js"></script>
+</head>
+<body>
+  <header id="topo"></header>
+  <main>
+    <div class="cartao">
+      <h2>Conferência do galpão</h2>
+      <div id="progresso"></div>
+    </div>
+
+    <form id="form-conferir" class="cartao" autocomplete="off">
+      <label for="codigo">Digite o número de cada etiqueta que você achar</label>
+      <div class="linha-input">
+        <input id="codigo" class="input-codigo" inputmode="numeric" pattern="[0-9]*" placeholder="000" required>
+        <button class="botao primario">Achei</button>
+      </div>
+      <div id="resultado"></div>
+      <button type="button" class="botao secundario largo" id="sem-etiqueta" style="margin-top:10px">Achei um móvel sem etiqueta</button>
+    </form>
+
+    <div class="cartao">
+      <div class="filtros" id="filtros">
+        <button type="button" data-lista="faltam"></button>
+        <button type="button" data-lista="sem_cadastro"></button>
+        <button type="button" data-lista="achados"></button>
+      </div>
+      <p class="dica" id="dica-lista"></p>
+      <ul class="itens" id="lista"></ul>
+      <div id="rodape-lista"></div>
+    </div>
+
+    <div class="cartao">
+      <h3>Começar outra conferência</h3>
+      <p class="dica">Zera os achados (os cadastros continuam como estão) para conferir tudo de novo.</p>
+      <button type="button" class="botao secundario largo" id="recomecar" style="margin-top:8px">Recomeçar do zero</button>
+    </div>
+  </main>
+</body>
+</html>

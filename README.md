@@ -74,8 +74,17 @@ navegador do caixa.
 3. **Cadastro rápido:** com as etiquetas coladas, ande pelo galpão com o celular, digite o número, escolha
    o tipo e o preço. Ao salvar, ele já abre o próximo número com o mesmo tipo e preço preenchidos.
    Para vários iguais, use o **cadastro em lote** (ex.: do 001 ao 018, Cama, R$ 150).
-4. Em *Configurações*, informe a pasta do pendrive para backup (ex.: `E:\backup-bazar`).
-5. No *Painel*, a **Previsão de faturamento** mostra quanto entra se todos os móveis cadastrados forem
+4. **Conferência do galpão:** para ver se o cadastro bate com o que tem no galpão, entre como Admin
+   no celular e toque em **Conferir** (no alto da tela). Ande pelo galpão digitando o número de cada
+   etiqueta que achar: aparece o tipo e o preço cadastrados para você conferir (*Corrigir* se estiver
+   errado). Se a etiqueta estiver sem cadastro, você cadastra ali mesmo. Se o número já tinha sido
+   achado, o celular avisa (pode ser dois móveis com o mesmo número). Móvel sem etiqueta: *Achei um móvel
+   sem etiqueta* cria um número novo para escrever numa etiqueta. No fim, a lista **Faltam achar** mostra
+   o que está cadastrado e ninguém achou: toque em *Não existe* em cada um, ou em *Terminei* para tirar
+   todos do cadastro de uma vez (reservados e vendidos nunca saem). Dá para conferir com vários celulares
+   ao mesmo tempo; *Recomeçar do zero* zera só os achados, não os cadastros.
+5. Em *Configurações*, informe a pasta do pendrive para backup (ex.: `E:\backup-bazar`).
+6. No *Painel*, a **Previsão de faturamento** mostra quanto entra se todos os móveis cadastrados forem
    vendidos pelo preço da etiqueta (e quanto disso já foi vendido). Etiquetas sem cadastro ainda não entram na conta.
 
 ## No dia

@@ -65,7 +65,9 @@ CREATE TABLE IF NOT EXISTS moveis (
   preco_centavos INTEGER,
   status TEXT NOT NULL DEFAULT 'sem_cadastro' CHECK (status IN ('sem_cadastro', 'disponivel', 'reservado', 'vendido')),
   pedido_id INTEGER REFERENCES pedidos(id),
-  atualizado_em INTEGER NOT NULL
+  atualizado_em INTEGER NOT NULL,
+  -- Conferência do galpão: quando alguém achou esta etiqueta num móvel (null = ainda não achou).
+  conferido_em INTEGER
 );
 
 -- Itens guardam o preço do momento da reserva.
@@ -149,9 +151,13 @@ export function abrirBanco(arquivo) {
   return db;
 }
 
-// O SQLite não altera o CHECK de uma tabela: bancos criados antes do pagamento na entrega
-// têm a tabela de pagamentos recriada com a regra nova, mantendo os dados.
+// Bancos criados antes da conferência ganham a coluna nova. E, como o SQLite não altera o CHECK
+// de uma tabela, bancos criados antes do pagamento na entrega têm a tabela de pagamentos recriada
+// com a regra nova, mantendo os dados.
 function migrar(db) {
+  const colunasMoveis = db.prepare('PRAGMA table_info(moveis)').all().map((c) => c.name);
+  if (!colunasMoveis.includes('conferido_em')) db.exec('ALTER TABLE moveis ADD COLUMN conferido_em INTEGER');
+
   const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pagamentos'").get();
   if (sql.includes("'entrega'")) return;
   transacao(db, () => {
@@ -209,7 +215,7 @@ export function lerConfig(db) {
 
 export const SQL_MOVEL = `
   SELECT m.codigo, m.tipo_id, t.nome AS tipo_nome, m.descricao, m.preco_centavos, m.status,
-         m.pedido_id, u.nome AS vendedor_nome, m.atualizado_em
+         m.pedido_id, u.nome AS vendedor_nome, m.atualizado_em, m.conferido_em
   FROM moveis m
   LEFT JOIN tipos t ON t.id = m.tipo_id
   LEFT JOIN pedidos p ON p.id = m.pedido_id

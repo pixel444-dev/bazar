@@ -235,7 +235,7 @@ function montarTopo(usuario, titulo, config) {
   if (!topo) return;
   const links = [];
   if (usuario.papel !== 'vendedor') links.push(['/vendedor.html', 'Vender'], ['/caixa.html', 'Caixa']);
-  if (usuario.papel === 'admin') links.push(['/admin.html', 'Admin']);
+  if (usuario.papel === 'admin') links.push(['/admin.html', 'Admin'], ['/conferencia.html', 'Conferir']);
   topo.className = 'topo';
   topo.innerHTML = `
     <div class="topo-titulo">
