@@ -110,9 +110,12 @@
           <h2>Entregas</h2>
           <div class="grupo-botoes">
             <label class="check" style="margin:0"><input type="checkbox" id="mostrar-entregues"> Mostrar já entregues</label>
-            <a class="botao primario" href="/imprimir/romaneio.html" target="_blank">Imprimir romaneio (A4)</a>
+            <button type="button" class="botao secundario" id="limpar-romaneio" hidden>Desmarcar romaneio</button>
+            <a class="botao primario" id="imprimir-romaneio" href="/imprimir/romaneio.html" target="_blank">Imprimir romaneio (A4)</a>
           </div>
         </div>
+        <p class="dica">Para imprimir o romaneio de só alguns clientes, toque em <strong>Romaneio</strong> em cada um.
+          A caixinha da esquerda é para marcar que o móvel já foi <strong>entregue</strong>.</p>
         <div id="lista-entregas"></div>
       </div>
     </section>

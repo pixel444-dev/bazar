@@ -11,8 +11,10 @@ O que ele resolve:
 - **Controle do caixa.** Cada pagamento é registrado como dinheiro, Pix, cartão, **pagamento na entrega** ou
   **pagar depois** (pode dividir), com cálculo de troco e foto opcional do comprovante Pix.
 - **Romaneio de entrega** em A4, agrupado por cidade e bairro, com a lista do que carregar no caminhão.
-  Dá para imprimir só alguns clientes: na tela do romaneio, clique nos clientes (ou na cidade inteira)
-  para tirar ou pôr; só os marcados saem no papel, e a lista do caminhão conta só eles.
+  Dá para imprimir só alguns clientes: em *Admin → Entregas*, toque em **Romaneio** nos clientes que vão
+  na viagem (ou em *Marcar a cidade toda*) e depois em *Imprimir romaneio de N clientes*. Na própria tela
+  do romaneio também dá para tirar ou pôr clientes. Só os marcados saem no papel, e a lista do caminhão
+  conta só eles. Em *Entregas*, a caixinha da esquerda continua sendo a de **entregue**.
 - **Ficha para pregar no móvel**: meia folha A4 por móvel (duas por folha, é só recortar), com número do
   pedido e da etiqueta, nome, telefone, endereço e se tem algo a cobrar na entrega. Sai pelo botão
   *Imprimir ficha para o móvel* no caixa (pedido pago) ou pelo botão *Ficha* em *Admin → Entregas*.

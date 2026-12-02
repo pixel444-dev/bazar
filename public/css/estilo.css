@@ -337,6 +337,13 @@ p .conf-numero { display: inline; font-size: 1.6rem; }
 .grupo-cidade > h3 { padding-bottom: 4px; border-bottom: 2px solid var(--primaria); }
 .entrega { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--borda); }
 .entrega .info { flex: 1; min-width: 0; }
+.entrega .marca-entregue { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; flex: none; font-size: .7rem; color: var(--suave); cursor: pointer; }
+.entrega .acoes-entrega { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.entrega.no-romaneio { background: var(--primaria-clara); box-shadow: -8px 0 0 var(--primaria-clara), 8px 0 0 var(--primaria-clara); }
+.marca-romaneio { cursor: pointer; }
+.marca-romaneio input { width: 16px; height: 16px; margin: 0 2px 0 0; }
+.marca-romaneio:has(input:checked) { background: var(--primaria); border-color: var(--primaria); color: #fff; }
+.grupo-cidade > h3 .botao { margin-left: 8px; vertical-align: middle; }
 
 @media print {
   .topo, .abas, #avisos, .nao-imprimir { display: none !important; }

@@ -268,9 +268,41 @@ $('#tabela-moveis').addEventListener('click', (e) => {
 
 // ---------- Entregas ----------
 
+// Pedidos marcados para sair no romaneio. Vazio = o romaneio sai com todos, como sempre.
+const paraRomaneio = new Set();
+let entregasNaTela = [];
+
+function atualizarBotaoRomaneio() {
+  const link = $('#imprimir-romaneio');
+  const marcados = entregasNaTela.filter((p) => paraRomaneio.has(p.id));
+  $('#limpar-romaneio').hidden = !marcados.length;
+  if (!marcados.length) {
+    link.href = '/imprimir/romaneio.html';
+    link.textContent = 'Imprimir romaneio (A4)';
+    return;
+  }
+  // Pedido já entregue só aparece no romaneio com "incluir já entregues".
+  const comEntregues = marcados.some((p) => p.entregue) ? '&todos=1' : '';
+  link.href = `/imprimir/romaneio.html?pedidos=${marcados.map((p) => p.id).join(',')}${comEntregues}`;
+  link.textContent = `Imprimir romaneio de ${marcados.length} ${marcados.length === 1 ? 'cliente' : 'clientes'} (A4)`;
+}
+
+function marcarRomaneio(ids, marcar) {
+  for (const id of ids) {
+    if (marcar) paraRomaneio.add(id); else paraRomaneio.delete(id);
+    const linha = $('#lista-entregas').querySelector(`[data-linha="${id}"]`);
+    linha?.classList.toggle('no-romaneio', marcar);
+    const caixa = linha?.querySelector('[data-romaneio]');
+    if (caixa) caixa.checked = marcar;
+  }
+  atualizarBotaoRomaneio();
+}
+
 async function carregarEntregas() {
   const todos = $('#mostrar-entregues').checked;
   const lista = await api('GET', `/api/relatorios/romaneio?pendentes=${todos ? 0 : 1}`);
+  entregasNaTela = lista;
+  atualizarBotaoRomaneio();
   if (!lista.length) {
     $('#lista-entregas').innerHTML = `<p class="vazio">${todos ? 'Nenhum pedido pago ainda.' : 'Nenhuma entrega pendente.'}</p>`;
     return;
@@ -283,12 +315,13 @@ async function carregarEntregas() {
   }
   $('#lista-entregas').innerHTML = [...grupos].map(([cidade, pedidos]) => `
     <div class="grupo-cidade">
-      <h3>${esc(cidade)} <small>(${pedidos.length})</small></h3>
+      <h3>${esc(cidade)} <small>(${pedidos.length})</small><button type="button" class="botao pequeno secundario" data-romaneio-cidade="${pedidos.map((p) => p.id).join(',')}">Marcar a cidade toda no romaneio</button></h3>
       ${pedidos.map((p) => `
-        <div class="entrega">
-          <input type="checkbox" data-entrega="${p.id}" data-cobrar="${aReceberNaEntrega(p)}" data-falta="${faltaPagar(p)}" ${p.entregue ? 'checked' : ''} aria-label="Pedido #${p.id} entregue">
+        <div class="entrega${paraRomaneio.has(p.id) ? ' no-romaneio' : ''}" data-linha="${p.id}">
+          <label class="marca-entregue"><input type="checkbox" data-entrega="${p.id}" data-cobrar="${aReceberNaEntrega(p)}" data-falta="${faltaPagar(p)}" ${p.entregue ? 'checked' : ''} aria-label="Pedido #${p.id} entregue">Entregue</label>
           <div class="info">
-            <div class="linha-topo"><strong>#${p.id} · ${esc(p.cliente_nome)}</strong><span>${esc(telefoneFmt(p.telefone))}
+            <div class="linha-topo"><strong>#${p.id} · ${esc(p.cliente_nome)}</strong><span class="acoes-entrega">${esc(telefoneFmt(p.telefone))}
+              <label class="botao pequeno secundario marca-romaneio"><input type="checkbox" data-romaneio="${p.id}" ${paraRomaneio.has(p.id) ? 'checked' : ''}>Romaneio</label>
               <a class="botao pequeno secundario" href="/imprimir/ficha.html?pedido=${p.id}&auto=1" target="_blank">Ficha</a></span></div>
             <div>${esc(enderecoFmt(p))}</div>
             <div class="suave">${p.itens.map((i) => `${codigo(i.codigo)} ${esc(i.tipo_nome)}`).join(' · ')}</div>
@@ -301,7 +334,20 @@ async function carregarEntregas() {
 }
 
 $('#mostrar-entregues').addEventListener('change', () => carregarEntregas());
+$('#limpar-romaneio').addEventListener('click', () => marcarRomaneio([...paraRomaneio], false));
+$('#lista-entregas').addEventListener('click', (e) => {
+  const cidade = e.target.closest('[data-romaneio-cidade]');
+  if (!cidade) return;
+  const ids = cidade.dataset.romaneioCidade.split(',').map(Number);
+  // Se a cidade toda já está marcada, o mesmo botão desmarca.
+  marcarRomaneio(ids, !ids.every((id) => paraRomaneio.has(id)));
+});
 $('#lista-entregas').addEventListener('change', async (e) => {
+  const romaneio = e.target.closest('[data-romaneio]');
+  if (romaneio) {
+    marcarRomaneio([Number(romaneio.dataset.romaneio)], romaneio.checked);
+    return;
+  }
   const caixa = e.target.closest('[data-entrega]');
   if (!caixa) return;
   const cobrar = caixa.dataset.cobrar && Number(caixa.dataset.cobrar);
