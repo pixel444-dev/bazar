@@ -1,6 +1,7 @@
 import {
   api, aviso, esc, reais, codigo, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, lerFormulario,
   seloMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, ROTULO_PAPEL, aReceberNaEntrega, faltaPagar,
+  diaHoje, nomeDia, botoesDias,
 } from './comum.js';
 
 let { config } = await iniciarPagina({ titulo: 'Administração', papeis: ['admin'] });
@@ -46,8 +47,20 @@ for (const sel of document.querySelectorAll('.seletor-tipo')) {
 
 // ---------- Painel ----------
 
+// Dia escolhido no painel: undefined segue "hoje" (vira o dia sozinho à meia-noite), "" é todos os dias.
+let diaPainel;
+
+$('#painel').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dia]');
+  if (!b) return;
+  diaPainel = b.dataset.dia;
+  carregarAba('painel');
+});
+
 async function carregarPainel() {
-  const [r, backup] = await Promise.all([api('GET', '/api/relatorios/resumo'), api('GET', '/api/admin/backup')]);
+  const dia = diaPainel ?? diaHoje();
+  const [r, backup] = await Promise.all([api('GET', `/api/relatorios/resumo?dia=${dia}`), api('GET', '/api/admin/backup')]);
+  const doDia = r.dia ? ` (${nomeDia(r.dia)})` : '';
   const m = r.moveis;
   const totalMoveis = m.sem_cadastro + m.disponivel + m.reservado + m.vendido;
   const pv = r.previsao;
@@ -66,17 +79,22 @@ async function carregarPainel() {
       <p class="suave">${atingido}% da previsão já foi vendido.
         ${pv.sem_preco ? `<strong>${pv.sem_preco} etiqueta${pv.sem_preco > 1 ? 's' : ''} sem cadastro</strong> ainda não ${pv.sem_preco > 1 ? 'entram' : 'entra'} na conta.` : ''}</p>
     </div>
-    <div class="estatisticas">
-      <div class="estatistica principal"><small>Total vendido</small><strong>${reais(r.formas.total)}</strong></div>
-      <div class="estatistica"><small>Dinheiro</small><strong>${reais(r.formas.dinheiro)}</strong></div>
-      <div class="estatistica"><small>Pix</small><strong>${reais(r.formas.pix)}</strong></div>
-      <div class="estatistica"><small>Cartão</small><strong>${reais(r.formas.cartao)}</strong></div>
-      <div class="estatistica"><small>Na entrega (falta cobrar)</small><strong>${reais(r.entregas.a_receber)}</strong></div>
-      <div class="estatistica"><small>Pagar depois (falta receber)</small><strong>${reais(r.depois.a_receber)}</strong></div>
-      <div class="estatistica"><small>Pedidos pagos</small><strong>${r.pedidos.pago}</strong></div>
-      <div class="estatistica"><small>Aguardando no caixa</small><strong>${r.pedidos.aguardando}</strong></div>
+    <div class="cartao">
+      <h2>Vendas ${r.dia ? `de ${nomeDia(r.dia)}` : 'de todos os dias'}</h2>
+      <p class="dica">Escolha o dia para ver só o dinheiro que entrou nele. Quem pagou depois conta no dia em que pagou.</p>
+      ${botoesDias(r)}
+      <div class="estatisticas">
+        <div class="estatistica principal"><small>Total vendido${doDia}</small><strong>${reais(r.formas.total)}</strong></div>
+        <div class="estatistica"><small>Dinheiro</small><strong>${reais(r.formas.dinheiro)}</strong></div>
+        <div class="estatistica"><small>Pix</small><strong>${reais(r.formas.pix)}</strong></div>
+        <div class="estatistica"><small>Cartão</small><strong>${reais(r.formas.cartao)}</strong></div>
+        <div class="estatistica"><small>Na entrega (falta cobrar)</small><strong>${reais(r.entregas.a_receber)}</strong></div>
+        <div class="estatistica"><small>Pagar depois (falta receber)</small><strong>${reais(r.depois.a_receber)}</strong></div>
+        <div class="estatistica"><small>Pedidos pagos</small><strong>${r.pedidos.pago}</strong></div>
+      </div>
     </div>
     <div class="estatisticas">
+      <div class="estatistica"><small>Aguardando no caixa agora</small><strong>${r.pedidos.aguardando}</strong></div>
       <div class="estatistica"><small>Móveis no total</small><strong>${totalMoveis}</strong></div>
       <div class="estatistica"><small>Disponíveis</small><strong>${m.disponivel}</strong></div>
       <div class="estatistica"><small>Reservados agora</small><strong>${m.reservado}</strong></div>
@@ -94,19 +112,19 @@ async function carregarPainel() {
         </table></div>
       </div>
       <div class="cartao">
-        <h2>Por vendedor</h2>
+        <h2>Por vendedor${doDia}</h2>
         <div class="rolagem"><table class="tabela">
           <thead><tr><th>Vendedor</th><th class="num">Pedidos</th><th class="num">Móveis</th><th class="num">Total</th></tr></thead>
           <tbody>${r.vendedores.map((v) => `<tr><td>${esc(v.nome)}</td><td class="num">${v.pedidos}</td><td class="num">${v.itens}</td><td class="num">${reais(v.total)}</td></tr>`).join('')
-            || '<tr><td colspan="4" class="vazio">Nenhuma venda paga ainda.</td></tr>'}</tbody>
+            || `<tr><td colspan="4" class="vazio">Nenhuma venda paga${r.dia ? ' nesse dia' : ' ainda'}.</td></tr>`}</tbody>
         </table></div>
       </div>
       <div class="cartao">
-        <h2>Por caixa</h2>
+        <h2>Por caixa${doDia}</h2>
         <div class="rolagem"><table class="tabela">
           <thead><tr><th>Caixa</th><th class="num">Dinheiro</th><th class="num">Pix</th><th class="num">Cartão</th><th class="num">Na entrega</th></tr></thead>
           <tbody>${r.caixas.map((c) => `<tr><td>${esc(c.nome)}</td><td class="num">${reais(c.dinheiro)}</td><td class="num">${reais(c.pix)}</td><td class="num">${reais(c.cartao)}</td><td class="num">${reais(c.entrega)}</td></tr>`).join('')
-            || '<tr><td colspan="5" class="vazio">Nenhum pagamento ainda.</td></tr>'}</tbody>
+            || `<tr><td colspan="5" class="vazio">Nenhum pagamento${r.dia ? ' nesse dia' : ' ainda'}.</td></tr>`}</tbody>
         </table></div>
       </div>
       <div class="cartao">

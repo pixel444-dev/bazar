@@ -227,9 +227,9 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   rota('POST', '/api/chamados/:id/cancelar', CAIXA, ({ usuario, params }) => chamados.cancelar(usuario, params.id));
 
   // Relatórios
-  rota('GET', '/api/relatorios/resumo', CAIXA, () => {
+  rota('GET', '/api/relatorios/resumo', CAIXA, ({ query }) => {
     vendas.expirarVencidos();
-    return relatorios.resumo(db);
+    return relatorios.resumo(db, { dia: query.dia });
   });
   rota('GET', '/api/relatorios/romaneio', ADMIN, ({ query }) => relatorios.romaneio(db, vendas, { pendentes: query.pendentes !== '0' }));
   rota('GET', '/api/relatorios/final', ADMIN, () => {

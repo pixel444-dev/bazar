@@ -1,7 +1,7 @@
 import {
   api, aviso, esc, reais, codigo, hora, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, camposCliente, lerFormulario,
   seloStatus, descricaoMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, imprimirComprovante, reduzirImagem,
-  atualizarContadores, ROTULO_FORMA, aReceberNaEntrega, faltaPagar,
+  atualizarContadores, ROTULO_FORMA, aReceberNaEntrega, faltaPagar, diaHoje, nomeDia, botoesDias,
 } from './comum.js';
 
 const { usuario, config } = await iniciarPagina({ titulo: 'Caixa', papeis: ['caixa', 'admin'] });
@@ -385,30 +385,42 @@ function ligarPagamento(form, p, recebendoDepois) {
 
 // ---------- Fechamento ----------
 
+// Dia do fechamento: undefined segue "hoje", "" é todos os dias.
+let diaFechamento;
+
+$('#fechamento').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dia]');
+  if (!b) return;
+  diaFechamento = b.dataset.dia;
+  carregarFechamento().catch((erro) => aviso(erro.message, 'erro'));
+});
+
 async function carregarFechamento() {
-  const r = await api('GET', '/api/relatorios/resumo');
+  const r = await api('GET', `/api/relatorios/resumo?dia=${diaFechamento ?? diaHoje()}`);
+  const doDia = r.dia ? ` (${nomeDia(r.dia)})` : ' (todos os dias)';
   const linha = (c, destaque) => `<tr ${destaque ? 'style="font-weight:700"' : ''}>
       <td>${esc(c.nome)}</td><td class="num">${c.pedidos ?? 0}</td><td class="num">${reais(c.dinheiro)}</td>
       <td class="num">${reais(c.pix)}</td><td class="num">${reais(c.cartao)}</td><td class="num">${reais(c.entrega)}</td><td class="num">${reais(c.depois)}</td><td class="num">${reais(c.total)}</td></tr>`;
   const meu = r.caixas.find((c) => c.caixa_id === usuario.id);
   $('#fechamento').innerHTML = `
+    ${botoesDias(r)}
     <div class="estatisticas">
-      <div class="estatistica principal"><small>Meu caixa: dinheiro na gaveta</small><strong>${reais(meu?.dinheiro ?? 0)}</strong></div>
+      <div class="estatistica principal"><small>Meu caixa: dinheiro na gaveta${doDia}</small><strong>${reais(meu?.dinheiro ?? 0)}</strong></div>
       <div class="estatistica"><small>Meu caixa: Pix</small><strong>${reais(meu?.pix ?? 0)}</strong></div>
       <div class="estatistica"><small>Meu caixa: cartão</small><strong>${reais(meu?.cartao ?? 0)}</strong></div>
       <div class="estatistica"><small>Meu caixa: pago na entrega</small><strong>${reais(meu?.entrega ?? 0)}</strong></div>
       <div class="estatistica"><small>Meus pedidos pagos</small><strong>${meu?.pedidos ?? 0}</strong></div>
-      <div class="estatistica"><small>Todos: falta receber (pagar depois)</small><strong>${reais(r.depois.a_receber)}</strong></div>
+      <div class="estatistica"><small>Todos: falta receber (pagar depois)${doDia}</small><strong>${reais(r.depois.a_receber)}</strong></div>
     </div>
     <div class="cartao">
-      <div class="linha-topo"><h2>Todos os caixas</h2><button class="botao secundario nao-imprimir" onclick="window.print()">Imprimir</button></div>
+      <div class="linha-topo"><h2>Todos os caixas${doDia}</h2><button class="botao secundario nao-imprimir" onclick="window.print()">Imprimir</button></div>
       <p class="dica">O valor em dinheiro já desconta o troco. Some o fundo de troco que a gaveta tinha no início.
         "Na entrega" não está na gaveta: é o que os entregadores cobram dos clientes.
         "Depois" também não: é o que os clientes ainda vão pagar no caixa. Quando o cliente paga, o valor
         sai de "Depois" e entra no caixa de quem recebeu.</p>
       <div class="rolagem"><table class="tabela">
         <thead><tr><th>Caixa</th><th class="num">Pedidos</th><th class="num">Dinheiro</th><th class="num">Pix</th><th class="num">Cartão</th><th class="num">Na entrega</th><th class="num">Depois</th><th class="num">Total</th></tr></thead>
-        <tbody>${r.caixas.map((c) => linha(c)).join('') || '<tr><td colspan="8" class="vazio">Nenhum pagamento ainda.</td></tr>'}</tbody>
+        <tbody>${r.caixas.map((c) => linha(c)).join('') || `<tr><td colspan="8" class="vazio">Nenhum pagamento${r.dia ? ' nesse dia' : ' ainda'}.</td></tr>`}</tbody>
         <tfoot>${linha({ nome: 'Total geral', pedidos: r.pedidos.pago, ...r.formas }, true)}</tfoot>
       </table></div>
       <p class="suave">Atualizado às ${hora(Date.now())}</p>

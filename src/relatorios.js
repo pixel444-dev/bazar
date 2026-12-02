@@ -15,7 +15,37 @@ export function estoquePorTipo(db) {
     GROUP BY t.id`).all().sort(porNome);
 }
 
-export function resumo(db) {
+// "2026-12-01" no fuso do computador do bazar, para separar o caixa de cada dia.
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+export const diaDe = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+function faixaDoDia(dia) {
+  if (!DIA.test(dia ?? '')) return null;
+  const [a, m, d] = dia.split('-').map(Number);
+  return [new Date(a, m - 1, d).getTime(), new Date(a, m - 1, d + 1).getTime()];
+}
+
+// Dias em que entrou pagamento, com o total de cada um (do mais antigo ao mais novo).
+function diasComVenda(db) {
+  const dias = new Map();
+  for (const pg of db.prepare(`
+    SELECT pg.criado_em, pg.valor_centavos FROM pagamentos pg
+    JOIN pedidos p ON p.id = pg.pedido_id AND p.status = 'pago'`).all()) {
+    const dia = diaDe(pg.criado_em);
+    dias.set(dia, (dias.get(dia) ?? 0) + pg.valor_centavos);
+  }
+  return [...dias].sort(([a], [b]) => a.localeCompare(b)).map(([dia, total]) => ({ dia, total }));
+}
+
+// Com `dia`, o dinheiro (formas, caixas, vendedores, pedidos pagos, a receber) conta só o que entrou
+// naquele dia. Estoque, previsão, pedidos aguardando e entregas pendentes são sempre do bazar inteiro.
+export function resumo(db, { dia } = {}) {
+  const faixa = faixaDoDia(dia);
+  const filtroPg = faixa ? 'AND pg.criado_em >= ? AND pg.criado_em < ?' : '';
+  const filtroPedido = faixa ? 'AND p.pago_em >= ? AND p.pago_em < ?' : '';
+  const args = faixa ?? [];
   const moveis = { sem_cadastro: 0, disponivel: 0, reservado: 0, vendido: 0 };
   for (const r of db.prepare('SELECT status, COUNT(*) AS n FROM moveis GROUP BY status').all()) moveis[r.status] = r.n;
 
@@ -31,7 +61,8 @@ export function resumo(db) {
     FROM pagamentos pg
     JOIN pedidos p ON p.id = pg.pedido_id AND p.status = 'pago'
     JOIN usuarios u ON u.id = pg.caixa_id
-    GROUP BY pg.caixa_id, pg.forma`).all();
+    WHERE 1 ${filtroPg}
+    GROUP BY pg.caixa_id, pg.forma`).all(...args);
   for (const l of linhas) {
     formas[l.forma] += l.total;
     formas.total += l.total;
@@ -40,7 +71,8 @@ export function resumo(db) {
     c.total += l.total;
     caixas.set(l.caixa_id, c);
   }
-  const pedidosPorCaixa = db.prepare(`SELECT caixa_id, COUNT(*) AS n, SUM(troco_centavos) AS troco FROM pedidos WHERE status = 'pago' GROUP BY caixa_id`).all();
+  const pedidosPorCaixa = db.prepare(`SELECT caixa_id, COUNT(*) AS n, SUM(troco_centavos) AS troco FROM pedidos p
+    WHERE status = 'pago' ${filtroPedido} GROUP BY caixa_id`).all(...args);
   for (const r of pedidosPorCaixa) {
     const c = caixas.get(r.caixa_id);
     if (c) { c.pedidos = r.n; c.troco = r.troco; }
@@ -51,9 +83,9 @@ export function resumo(db) {
     FROM pedidos p
     JOIN usuarios u ON u.id = p.vendedor_id
     JOIN itens i ON i.pedido_id = p.id
-    WHERE p.status = 'pago'
+    WHERE p.status = 'pago' ${filtroPedido}
     GROUP BY u.id
-    ORDER BY total DESC`).all();
+    ORDER BY total DESC`).all(...args);
 
   const entregas = db.prepare(`
     SELECT COALESCE(SUM(entregue = 1), 0) AS entregues, COALESCE(SUM(entregue = 0), 0) AS pendentes
@@ -63,7 +95,7 @@ export function resumo(db) {
     SELECT COALESCE(SUM(CASE WHEN p.entregue = 0 THEN pg.valor_centavos END), 0) AS a_receber,
            COALESCE(SUM(CASE WHEN p.entregue = 1 THEN pg.valor_centavos END), 0) AS recebido
     FROM pagamentos pg JOIN pedidos p ON p.id = pg.pedido_id AND p.status = 'pago'
-    WHERE pg.forma = 'entrega'`).get();
+    WHERE pg.forma = 'entrega' ${filtroPg}`).get(...args);
   entregas.a_receber = naEntrega.a_receber;
   entregas.recebido_na_entrega = naEntrega.recebido;
 
@@ -71,7 +103,7 @@ export function resumo(db) {
   const depois = db.prepare(`
     SELECT COALESCE(SUM(pg.valor_centavos), 0) AS a_receber, COUNT(DISTINCT pg.pedido_id) AS pedidos
     FROM pagamentos pg JOIN pedidos p ON p.id = pg.pedido_id AND p.status = 'pago'
-    WHERE pg.forma = 'depois'`).get();
+    WHERE pg.forma = 'depois' ${filtroPg}`).get(...args);
 
   // Quanto entra se tudo o que tem preço for vendido: o que já foi pago mais o preço de quem ainda está no galpão.
   // Etiquetas sem cadastro ficam de fora, porque ainda não têm preço.
@@ -80,15 +112,23 @@ export function resumo(db) {
     SELECT status, SUM(preco_centavos) AS total FROM moveis WHERE status IN ('disponivel', 'reservado') GROUP BY status`).all()) {
     precos[r.status] = r.total;
   }
+  const dias = diasComVenda(db);
+  const vendidoGeral = dias.reduce((s, d) => s + d.total, 0);
   const previsao = {
-    vendido: formas.total,
+    vendido: vendidoGeral,
     reservado: precos.reservado,
     disponivel: precos.disponivel,
-    total: formas.total + precos.reservado + precos.disponivel,
+    total: vendidoGeral + precos.reservado + precos.disponivel,
     sem_preco: moveis.sem_cadastro,
   };
 
+  if (faixa) {
+    pedidos.pago = db.prepare(`SELECT COUNT(*) AS n FROM pedidos p WHERE status = 'pago' ${filtroPedido}`).get(...args).n;
+  }
+
   return {
+    dia: faixa ? dia : null,
+    dias,
     moveis,
     pedidos,
     formas,

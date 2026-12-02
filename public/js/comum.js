@@ -70,6 +70,37 @@ export const aReceberNaEntrega = (p) => p.pagamentos.filter((x) => x.forma === '
 // Quanto o cliente que ficou de "pagar depois" ainda tem que pagar no caixa.
 export const faltaPagar = (p) => p.pagamentos.filter((x) => x.forma === 'depois').reduce((s, x) => s + x.valor_centavos, 0);
 
+// ---------- Dias de venda ----------
+
+// "2026-12-02" no fuso deste aparelho (o mesmo do computador do bazar).
+export const diaHoje = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// "2026-12-02" → "hoje", "ontem" ou "ter, 01/12"
+export function nomeDia(dia) {
+  if (!dia) return 'todos os dias';
+  const [a, m, d] = dia.split('-').map(Number);
+  const data = new Date(a, m - 1, d);
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const diff = Math.round((hoje - data) / 86_400_000);
+  if (diff === 0) return 'hoje';
+  if (diff === 1) return 'ontem';
+  return data.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
+}
+// Botões para escolher o dia (r = resposta de /api/relatorios/resumo). Hoje aparece mesmo sem venda.
+// Cada botão leva data-dia ("" = todos os dias).
+export function botoesDias(r) {
+  const hoje = diaHoje();
+  const dias = r.dias.some((d) => d.dia === hoje) ? r.dias : [...r.dias, { dia: hoje, total: 0 }];
+  const botao = (dia, rotulo) => `<button type="button" data-dia="${dia}" class="${(r.dia ?? '') === dia ? 'ativo' : ''}">${rotulo}</button>`;
+  return `<div class="filtros nao-imprimir" role="group" aria-label="Escolher o dia">
+    ${dias.map((d) => botao(d.dia, `${esc(nomeDia(d.dia))} · ${reais(d.total)}`)).join('')}
+    ${botao('', 'Todos os dias')}
+  </div>`;
+}
+
 // "150" → 15000, "150,50" → 15050, "1.500" → 150000, "" → 0, lixo → NaN
 export function paraCentavos(valor) {
   let s = String(valor ?? '').trim().replace(/^R\$\s*/i, '').replace(/\s/g, '');
