@@ -317,13 +317,37 @@ function marcarRomaneio(ids, marcar) {
   atualizarBotaoRomaneio();
 }
 
+const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// Número (ex.: 47, 047, #35) acha o pedido com esse nº ou o móvel com esse código.
+// Texto acha pelo nome do cliente, sem ligar para acento ou maiúscula.
+function combinaBusca(p, busca) {
+  const termo = busca.trim().replace(/^#/, '');
+  if (!termo) return true;
+  if (/^\d+$/.test(termo)) {
+    const n = Number(termo);
+    return p.id === n || p.itens.some((i) => i.codigo === n);
+  }
+  return semAcento(p.cliente_nome).includes(semAcento(termo));
+}
+
 async function carregarEntregas() {
   const todos = $('#mostrar-entregues').checked;
-  const lista = await api('GET', `/api/relatorios/romaneio?pendentes=${todos ? 0 : 1}`);
-  entregasNaTela = lista;
+  entregasNaTela = await api('GET', `/api/relatorios/romaneio?pendentes=${todos ? 0 : 1}`);
   atualizarBotaoRomaneio();
-  if (!lista.length) {
+  mostrarEntregas();
+}
+
+function mostrarEntregas() {
+  const todos = $('#mostrar-entregues').checked;
+  const busca = $('#busca-entregas').value;
+  const lista = entregasNaTela.filter((p) => combinaBusca(p, busca));
+  if (!entregasNaTela.length) {
     $('#lista-entregas').innerHTML = `<p class="vazio">${todos ? 'Nenhum pedido pago ainda.' : 'Nenhuma entrega pendente.'}</p>`;
+    return;
+  }
+  if (!lista.length) {
+    $('#lista-entregas').innerHTML = `<p class="vazio">Nada encontrado para "${esc(busca.trim())}".${todos ? '' : ' Se já foi entregue, marque "Mostrar já entregues".'}</p>`;
     return;
   }
   const grupos = new Map();
@@ -353,6 +377,7 @@ async function carregarEntregas() {
 }
 
 $('#mostrar-entregues').addEventListener('change', () => carregarEntregas());
+$('#busca-entregas').addEventListener('input', () => mostrarEntregas());
 $('#limpar-romaneio').addEventListener('click', () => marcarRomaneio([...paraRomaneio], false));
 $('#lista-entregas').addEventListener('click', (e) => {
   const cidade = e.target.closest('[data-romaneio-cidade]');
