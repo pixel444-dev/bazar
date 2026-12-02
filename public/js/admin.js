@@ -288,7 +288,8 @@ async function carregarEntregas() {
         <div class="entrega">
           <input type="checkbox" data-entrega="${p.id}" data-cobrar="${aReceberNaEntrega(p)}" data-falta="${faltaPagar(p)}" ${p.entregue ? 'checked' : ''} aria-label="Pedido #${p.id} entregue">
           <div class="info">
-            <div class="linha-topo"><strong>#${p.id} · ${esc(p.cliente_nome)}</strong><span>${esc(telefoneFmt(p.telefone))}</span></div>
+            <div class="linha-topo"><strong>#${p.id} · ${esc(p.cliente_nome)}</strong><span>${esc(telefoneFmt(p.telefone))}
+              <a class="botao pequeno secundario" href="/imprimir/ficha.html?pedido=${p.id}&auto=1" target="_blank">Ficha</a></span></div>
             <div>${esc(enderecoFmt(p))}</div>
             <div class="suave">${p.itens.map((i) => `${codigo(i.codigo)} ${esc(i.tipo_nome)}`).join(' · ')}</div>
             ${p.observacao ? `<div class="suave">Obs.: ${esc(p.observacao)}</div>` : ''}

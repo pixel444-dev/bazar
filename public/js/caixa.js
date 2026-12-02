@@ -142,7 +142,10 @@ function blocoPago(p) {
       ${faltaPagar(p) ? `<div class="mensagem alerta">O cliente ficou de <strong>pagar depois</strong>: falta pagar
         <strong>${reais(faltaPagar(p))}</strong>. Os móveis estão separados no nome dele.</div>` : ''}
       <p class="suave">Confirmado por ${esc(p.caixa_nome)} às ${hora(p.pago_em)}${p.entregue ? ' · <strong>já entregue</strong>' : ''}</p>
-      <button class="botao primario" id="imprimir">Imprimir comprovante</button>
+      <div class="grupo-botoes">
+        <button class="botao primario" id="imprimir">Imprimir comprovante</button>
+        <a class="botao secundario" href="/imprimir/ficha.html?pedido=${p.id}&auto=1" target="_blank">Imprimir ficha para o móvel (A4)</a>
+      </div>
     </div>
     ${faltaPagar(p) ? formPagamento({ titulo: `O cliente veio pagar? Falta ${reais(faltaPagar(p))}`, botao: 'Confirmar recebimento', recebendoDepois: true }) : ''}`;
 }
