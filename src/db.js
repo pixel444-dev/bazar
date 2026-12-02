@@ -102,6 +102,18 @@ CREATE TABLE IF NOT EXISTS historico (
   detalhe TEXT
 );
 
+-- Dinheiro retirado da gaveta de um caixa (sangria). Cancelada continua registrada, mas não conta.
+CREATE TABLE IF NOT EXISTS sangrias (
+  id INTEGER PRIMARY KEY,
+  caixa_id INTEGER NOT NULL REFERENCES usuarios(id),
+  valor_centavos INTEGER NOT NULL CHECK (valor_centavos > 0),
+  observacao TEXT NOT NULL DEFAULT '',
+  feita_por INTEGER NOT NULL REFERENCES usuarios(id),
+  criado_em INTEGER NOT NULL,
+  cancelada_em INTEGER,
+  cancelada_por INTEGER REFERENCES usuarios(id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_pedidos_status ON pedidos(status);
 CREATE INDEX IF NOT EXISTS idx_pedidos_vendedor ON pedidos(vendedor_id);
 CREATE INDEX IF NOT EXISTS idx_moveis_pedido ON moveis(pedido_id);

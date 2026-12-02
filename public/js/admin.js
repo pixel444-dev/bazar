@@ -86,6 +86,7 @@ async function carregarPainel() {
       <div class="estatisticas">
         <div class="estatistica principal"><small>Total vendido${doDia}</small><strong>${reais(r.formas.total)}</strong></div>
         <div class="estatistica"><small>Dinheiro</small><strong>${reais(r.formas.dinheiro)}</strong></div>
+        <div class="estatistica"><small>Sangrias (saiu da gaveta)</small><strong>${reais(r.formas.sangria)}</strong></div>
         <div class="estatistica"><small>Pix</small><strong>${reais(r.formas.pix)}</strong></div>
         <div class="estatistica"><small>Cartão</small><strong>${reais(r.formas.cartao)}</strong></div>
         <div class="estatistica"><small>Na entrega (falta cobrar)</small><strong>${reais(r.entregas.a_receber)}</strong></div>

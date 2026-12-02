@@ -49,6 +49,20 @@
 
     <section data-painel="fechamento" hidden>
       <div id="fechamento"></div>
+      <div class="cartao" id="cartao-sangria">
+        <h2>Sangria</h2>
+        <p class="dica nao-imprimir">Tirou dinheiro da gaveta para guardar ou entregar a alguém? Registre aqui: o valor sai do
+          "dinheiro na gaveta" e sai um cupom para quem entregou e quem recebeu assinarem.</p>
+        <form id="form-sangria" class="nao-imprimir" autocomplete="off" style="margin-top:12px">
+          <div class="duas-colunas">
+            <label>De qual caixa<select name="caixa_id" id="sangria-caixa"></select></label>
+            <label>Valor retirado (R$)<input name="valor" inputmode="decimal" placeholder="0,00" required></label>
+          </div>
+          <label>Para quem foi / observação (opcional)<input name="observacao" maxlength="200" placeholder="Ex.: entregue para a Lia guardar"></label>
+          <button class="botao primario largo">Fazer sangria e imprimir</button>
+        </form>
+        <div id="lista-sangrias"></div>
+      </div>
     </section>
   </main>
 </body>

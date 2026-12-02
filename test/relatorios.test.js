@@ -49,3 +49,42 @@ test('resumo separa o dinheiro por dia; estoque e previsão continuam do bazar i
   }
   assert.equal(resumo(db, { dia: 'lixo' }).dia, null, 'dia inválido mostra todos os dias');
 });
+
+test('sangria sai da gaveta do caixa no dia em que foi feita; cancelada volta a contar', async () => {
+  const { criarSangrias } = await import('../src/sangrias.js');
+  const { montarSangria } = await import('../src/cupom.js');
+  const db = abrirBanco(':memory:');
+  const admin = db.prepare(`SELECT id, papel FROM usuarios WHERE papel = 'admin'`).get();
+  const novo = (nome) => ({ id: Number(db.prepare(`INSERT INTO usuarios (nome, pin, papel) VALUES (?, 'x', 'caixa')`).run(nome).lastInsertRowid), papel: 'caixa' });
+  const carla = novo('Carla');
+  const dani = novo('Dani');
+  const agora = Date.now();
+  const pedido = Number(db.prepare(`INSERT INTO pedidos (vendedor_id, status, criado_em, pago_em, caixa_id) VALUES (?, 'pago', ?, ?, ?)`)
+    .run(carla.id, agora, agora, carla.id).lastInsertRowid);
+  db.prepare(`INSERT INTO pagamentos (pedido_id, forma, valor_centavos, caixa_id, criado_em) VALUES (?, 'dinheiro', 80000, ?, ?)`).run(pedido, carla.id, agora);
+
+  const sangrias = criarSangrias(db);
+  assert.throws(() => sangrias.criar(carla, { valor_centavos: 0 }), /valor/);
+  assert.throws(() => sangrias.criar(carla, { caixa_id: dani.id, valor_centavos: 100 }), /seu caixa/, 'caixa não mexe na gaveta de outro');
+  const s = sangrias.criar(carla, { valor_centavos: 50000, observacao: '  Entregue para a Lia ' });
+  assert.deepEqual([s.caixa_nome, s.feita_por_nome, s.observacao], ['Carla', 'Carla', 'Entregue para a Lia']);
+  sangrias.criar(admin, { caixa_id: dani.id, valor_centavos: 2000 });
+
+  const hoje = resumo(db, { dia: diaDe(agora) });
+  const c = hoje.caixas.find((x) => x.nome === 'Carla');
+  assert.deepEqual([c.dinheiro, c.sangria, c.gaveta], [80000, 50000, 30000]);
+  assert.equal(hoje.caixas.find((x) => x.nome === 'Dani').gaveta, -2000, 'caixa sem venda no dia também aparece');
+  assert.deepEqual([hoje.formas.sangria, hoje.formas.gaveta, hoje.formas.total], [52000, 28000, 80000], 'sangria não muda o total vendido');
+  assert.equal(resumo(db, { dia: '2020-01-01' }).formas.sangria, 0);
+  assert.equal(sangrias.listar({ dia: diaDe(agora) }).sangrias.length, 2);
+
+  sangrias.cancelar(admin, s.id);
+  assert.throws(() => sangrias.cancelar(admin, s.id), /já foi cancelada/);
+  assert.equal(resumo(db).caixas.find((x) => x.nome === 'Carla').gaveta, 80000);
+
+  const cupom = montarSangria(sangrias.exigir(s.id), { nome_evento: 'Bazar' }).toString('latin1');
+  assert.match(cupom, /SANGRIA/);
+  assert.match(cupom, /R\$ 500,00/);
+  assert.match(cupom, /CANCELADA/);
+  assert.match(cupom, /Recebido por/);
+});

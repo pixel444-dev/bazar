@@ -200,7 +200,7 @@ export function popularTreinamento(db, vendas) {
 // Apaga tudo do banco de treino e monta o cenário de exemplo de novo.
 export function recomecarTreinamento(db, vendas, pastaDados) {
   transacao(db, () => {
-    db.exec(`DELETE FROM historico; DELETE FROM comprovantes; DELETE FROM pagamentos; DELETE FROM itens;
+    db.exec(`DELETE FROM historico; DELETE FROM sangrias; DELETE FROM comprovantes; DELETE FROM pagamentos; DELETE FROM itens;
              DELETE FROM moveis; DELETE FROM sessoes; DELETE FROM pedidos; DELETE FROM usuarios;
              DELETE FROM cidades; DELETE FROM tipos; DELETE FROM config;`);
     db.exec('PRAGMA user_version = 0');

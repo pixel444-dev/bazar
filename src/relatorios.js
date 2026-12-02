@@ -21,7 +21,7 @@ export const diaDe = (ms) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-function faixaDoDia(dia) {
+export function faixaDoDia(dia) {
   if (!DIA.test(dia ?? '')) return null;
   const [a, m, d] = dia.split('-').map(Number);
   return [new Date(a, m - 1, d).getTime(), new Date(a, m - 1, d + 1).getTime()];
@@ -71,6 +71,22 @@ export function resumo(db, { dia } = {}) {
     c.total += l.total;
     caixas.set(l.caixa_id, c);
   }
+  // Sangrias tiram dinheiro da gaveta. O caixa entra na lista mesmo que não tenha recebido nada no dia.
+  formas.sangria = 0;
+  for (const s of db.prepare(`
+    SELECT s.caixa_id, u.nome, SUM(s.valor_centavos) AS total FROM sangrias s JOIN usuarios u ON u.id = s.caixa_id
+    WHERE s.cancelada_em IS NULL ${faixa ? 'AND s.criado_em >= ? AND s.criado_em < ?' : ''}
+    GROUP BY s.caixa_id`).all(...args)) {
+    const c = caixas.get(s.caixa_id) ?? { caixa_id: s.caixa_id, nome: s.nome, dinheiro: 0, pix: 0, cartao: 0, entrega: 0, depois: 0, total: 0 };
+    c.sangria = s.total;
+    formas.sangria += s.total;
+    caixas.set(s.caixa_id, c);
+  }
+  for (const c of caixas.values()) {
+    c.sangria ??= 0;
+    c.gaveta = c.dinheiro - c.sangria;
+  }
+  formas.gaveta = formas.dinheiro - formas.sangria;
   const pedidosPorCaixa = db.prepare(`SELECT caixa_id, COUNT(*) AS n, SUM(troco_centavos) AS troco FROM pedidos p
     WHERE status = 'pago' ${filtroPedido} GROUP BY caixa_id`).all(...args);
   for (const r of pedidosPorCaixa) {

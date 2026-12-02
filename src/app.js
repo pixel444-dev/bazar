@@ -8,6 +8,7 @@ import { criarCatalogo } from './catalogo.js';
 import * as relatorios from './relatorios.js';
 import { criarBackup } from './backup.js';
 import { criarChamados } from './chamados.js';
+import { criarSangrias } from './sangrias.js';
 import * as cupom from './cupom.js';
 import { enderecosLocais, textoWifi } from './rede.js';
 import { popularTreinamento, recomecarTreinamento, precisaPopular } from './treinamento.js';
@@ -66,6 +67,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   const chamados = criarChamados(db, () => avisarTodos('event: chamado\ndata: 1\n\n'));
   const estaConectado = (usuarioId) => [...ouvintes.values()].includes(usuarioId);
   const catalogo = criarCatalogo(db, aoMudar);
+  const sangrias = criarSangrias(db, aoMudar);
   // O treino nunca copia para o pendrive: o bazar_ULTIMO.db de lá é o backup do banco de verdade.
   const backup = criarBackup(db, pastaDados, () => (treinamento ? '' : lerConfig(db).backup_pasta));
   if (treinamento && precisaPopular(db)) popularTreinamento(db, vendas);
@@ -225,6 +227,17 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   });
   rota('POST', '/api/chamados/:id/responder', TODOS, ({ usuario, params }) => chamados.responder(usuario, params.id));
   rota('POST', '/api/chamados/:id/cancelar', CAIXA, ({ usuario, params }) => chamados.cancelar(usuario, params.id));
+
+  // Sangria: dinheiro que sai da gaveta durante o dia
+  rota('GET', '/api/sangrias', CAIXA, ({ query }) => sangrias.listar({ dia: query.dia }));
+  rota('POST', '/api/sangrias', CAIXA, ({ usuario, corpo }) => sangrias.criar(usuario, corpo));
+  rota('POST', '/api/sangrias/:id/cancelar', ADMIN, ({ usuario, params }) => sangrias.cancelar(usuario, params.id));
+  rota('GET', '/api/sangrias/:id', CAIXA, ({ params }) => sangrias.exigir(params.id));
+  rota('POST', '/api/sangrias/:id/imprimir', CAIXA, async ({ params }) => {
+    const config = configCupom();
+    if (!config.impressora_cupom) throw new ErroHttp(400, 'Nenhuma impressora de cupom configurada. Veja em Configurações.');
+    await cupom.imprimir(config.impressora_cupom, cupom.montarSangria(sangrias.exigir(params.id), config));
+  });
 
   // Relatórios
   rota('GET', '/api/relatorios/resumo', CAIXA, ({ query }) => {

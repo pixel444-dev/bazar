@@ -1,6 +1,6 @@
 import {
   api, aviso, esc, reais, codigo, hora, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, camposCliente, lerFormulario,
-  seloStatus, descricaoMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, imprimirComprovante, reduzirImagem,
+  seloStatus, descricaoMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, imprimirComprovante, imprimirSangria, reduzirImagem,
   atualizarContadores, ROTULO_FORMA, aReceberNaEntrega, faltaPagar, diaHoje, nomeDia, botoesDias,
 } from './comum.js';
 
@@ -396,16 +396,20 @@ $('#fechamento').addEventListener('click', (e) => {
 });
 
 async function carregarFechamento() {
-  const r = await api('GET', `/api/relatorios/resumo?dia=${diaFechamento ?? diaHoje()}`);
+  const dia = diaFechamento ?? diaHoje();
+  const [r, s] = await Promise.all([api('GET', `/api/relatorios/resumo?dia=${dia}`), api('GET', `/api/sangrias?dia=${dia}`)]);
   const doDia = r.dia ? ` (${nomeDia(r.dia)})` : ' (todos os dias)';
+  mostrarSangrias(s, doDia);
   const linha = (c, destaque) => `<tr ${destaque ? 'style="font-weight:700"' : ''}>
       <td>${esc(c.nome)}</td><td class="num">${c.pedidos ?? 0}</td><td class="num">${reais(c.dinheiro)}</td>
+      <td class="num">${c.sangria ? `− ${reais(c.sangria)}` : reais(0)}</td><td class="num">${reais(c.gaveta)}</td>
       <td class="num">${reais(c.pix)}</td><td class="num">${reais(c.cartao)}</td><td class="num">${reais(c.entrega)}</td><td class="num">${reais(c.depois)}</td><td class="num">${reais(c.total)}</td></tr>`;
   const meu = r.caixas.find((c) => c.caixa_id === usuario.id);
   $('#fechamento').innerHTML = `
     ${botoesDias(r)}
     <div class="estatisticas">
-      <div class="estatistica principal"><small>Meu caixa: dinheiro na gaveta${doDia}</small><strong>${reais(meu?.dinheiro ?? 0)}</strong></div>
+      <div class="estatistica principal"><small>Meu caixa: dinheiro na gaveta${doDia}</small><strong>${reais(meu?.gaveta ?? 0)}</strong></div>
+      <div class="estatistica"><small>Meu caixa: sangrias</small><strong>${reais(meu?.sangria ?? 0)}</strong></div>
       <div class="estatistica"><small>Meu caixa: Pix</small><strong>${reais(meu?.pix ?? 0)}</strong></div>
       <div class="estatistica"><small>Meu caixa: cartão</small><strong>${reais(meu?.cartao ?? 0)}</strong></div>
       <div class="estatistica"><small>Meu caixa: pago na entrega</small><strong>${reais(meu?.entrega ?? 0)}</strong></div>
@@ -414,18 +418,99 @@ async function carregarFechamento() {
     </div>
     <div class="cartao">
       <div class="linha-topo"><h2>Todos os caixas${doDia}</h2><button class="botao secundario nao-imprimir" onclick="window.print()">Imprimir</button></div>
-      <p class="dica">O valor em dinheiro já desconta o troco. Some o fundo de troco que a gaveta tinha no início.
+      <p class="dica">O valor em dinheiro já desconta o troco. "Na gaveta" é o dinheiro menos as sangrias: some o fundo de troco que a gaveta tinha no início.
         "Na entrega" não está na gaveta: é o que os entregadores cobram dos clientes.
         "Depois" também não: é o que os clientes ainda vão pagar no caixa. Quando o cliente paga, o valor
         sai de "Depois" e entra no caixa de quem recebeu.</p>
       <div class="rolagem"><table class="tabela">
-        <thead><tr><th>Caixa</th><th class="num">Pedidos</th><th class="num">Dinheiro</th><th class="num">Pix</th><th class="num">Cartão</th><th class="num">Na entrega</th><th class="num">Depois</th><th class="num">Total</th></tr></thead>
-        <tbody>${r.caixas.map((c) => linha(c)).join('') || `<tr><td colspan="8" class="vazio">Nenhum pagamento${r.dia ? ' nesse dia' : ' ainda'}.</td></tr>`}</tbody>
+        <thead><tr><th>Caixa</th><th class="num">Pedidos</th><th class="num">Dinheiro</th><th class="num">Sangria</th><th class="num">Na gaveta</th><th class="num">Pix</th><th class="num">Cartão</th><th class="num">Na entrega</th><th class="num">Depois</th><th class="num">Total</th></tr></thead>
+        <tbody>${r.caixas.map((c) => linha(c)).join('') || `<tr><td colspan="10" class="vazio">Nenhum pagamento${r.dia ? ' nesse dia' : ' ainda'}.</td></tr>`}</tbody>
         <tfoot>${linha({ nome: 'Total geral', pedidos: r.pedidos.pago, ...r.formas }, true)}</tfoot>
       </table></div>
       <p class="suave">Atualizado às ${hora(Date.now())}</p>
     </div>`;
 }
+
+// ---------- Sangria ----------
+
+const formSangria = $('#form-sangria');
+const seletorCaixa = $('#sangria-caixa');
+
+// A lista atualiza sozinha; o formulário fica fixo para não perder o que está sendo digitado.
+function mostrarSangrias({ sangrias, caixas }, doDia) {
+  // O caixa só tira da própria gaveta; o administrador escolhe de qual.
+  const opcoes = usuario.papel === 'admin' ? caixas : caixas.filter((c) => c.id === usuario.id);
+  const assinatura = opcoes.map((c) => `${c.id}:${c.nome}`).join('|');
+  if (seletorCaixa.dataset.opcoes !== assinatura) {
+    const atual = seletorCaixa.value || String(usuario.id);
+    seletorCaixa.innerHTML = opcoes.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+    seletorCaixa.value = opcoes.some((c) => String(c.id) === atual) ? atual : String(opcoes[0]?.id ?? '');
+    seletorCaixa.dataset.opcoes = assinatura;
+  }
+  seletorCaixa.disabled = opcoes.length < 2;
+
+  const total = sangrias.filter((x) => !x.cancelada_em).reduce((soma, x) => soma + x.valor_centavos, 0);
+  $('#lista-sangrias').innerHTML = `
+    <h3 style="margin-top:16px">Sangrias${doDia}: ${reais(total)}</h3>
+    <div class="rolagem"><table class="tabela">
+      <thead><tr><th>Nº</th><th>Quando</th><th>Caixa</th><th class="num">Valor</th><th>Observação</th><th>Feita por</th><th class="nao-imprimir"></th></tr></thead>
+      <tbody>${sangrias.map((x) => `<tr ${x.cancelada_em ? 'style="text-decoration:line-through;color:var(--suave)"' : ''}>
+        <td>${x.id}</td><td>${dataHora(x.criado_em)}</td><td>${esc(x.caixa_nome)}</td><td class="num">${reais(x.valor_centavos)}</td>
+        <td>${esc(x.observacao)}${x.cancelada_em ? ' <strong>(cancelada)</strong>' : ''}</td><td>${esc(x.feita_por_nome)}</td>
+        <td class="nao-imprimir" style="white-space:nowrap">
+          <button class="botao secundario pequeno" data-reimprimir-sangria="${x.id}">Reimprimir</button>
+          ${usuario.papel === 'admin' && !x.cancelada_em ? `<button class="botao perigo-texto pequeno" data-cancelar-sangria="${x.id}">Cancelar</button>` : ''}
+        </td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Nenhuma sangria nesse período.</td></tr>'}</tbody>
+    </table></div>`;
+}
+
+let fazendoSangria = false;
+formSangria.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (fazendoSangria) return;
+  const valor = paraCentavos(formSangria.valor.value);
+  if (!(valor > 0)) {
+    aviso('Digite o valor que saiu da gaveta.', 'erro');
+    formSangria.valor.focus();
+    return;
+  }
+  const caixa = seletorCaixa.selectedOptions[0]?.textContent ?? 'meu caixa';
+  if (!confirm(`Confirmar a sangria de ${reais(valor)} da gaveta de ${caixa}?`)) return;
+  fazendoSangria = true;
+  formSangria.querySelector('button').disabled = true;
+  try {
+    const s = await api('POST', '/api/sangrias', {
+      caixa_id: Number(seletorCaixa.value) || usuario.id, valor_centavos: valor, observacao: formSangria.observacao.value,
+    });
+    formSangria.valor.value = '';
+    formSangria.observacao.value = '';
+    aviso(`Sangria nº ${s.id} de ${reais(s.valor_centavos)} registrada. Imprimindo o cupom…`, 'ok', 5000);
+    imprimirSangria(s.id);
+    diaFechamento = undefined; // volta para hoje, onde a sangria nova aparece
+    await carregarFechamento();
+  } catch (erro) {
+    aviso(erro.message, 'erro', 8000);
+  } finally {
+    fazendoSangria = false;
+    formSangria.querySelector('button').disabled = false;
+  }
+});
+
+$('#lista-sangrias').addEventListener('click', async (e) => {
+  const reimprimir = e.target.closest('[data-reimprimir-sangria]');
+  if (reimprimir) {
+    imprimirSangria(reimprimir.dataset.reimprimirSangria);
+    return;
+  }
+  const cancelar = e.target.closest('[data-cancelar-sangria]');
+  if (!cancelar || !confirm(`Cancelar a sangria nº ${cancelar.dataset.cancelarSangria}? O valor volta a contar como dinheiro na gaveta.`)) return;
+  try {
+    await api('POST', `/api/sangrias/${cancelar.dataset.cancelarSangria}/cancelar`);
+    await carregarFechamento();
+  } catch (erro) {
+    aviso(erro.message, 'erro');
+  }
+});
 
 // ---------- Chamar vendedor ----------
 

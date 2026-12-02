@@ -377,7 +377,8 @@ export const lerFormulario = (form) => Object.fromEntries(new FormData(form));
 // Com impressora de cupom configurada, a central imprime direto na térmica; senão, imprime
 // pelo navegador deste caixa.
 let configImpressao;
-export async function imprimirComprovante(pedidoId) {
+// `central`: rota que imprime na térmica; `pagina`: o mesmo cupom para imprimir pelo navegador.
+async function imprimirCupom(central, pagina, botao) {
   configImpressao ??= api('GET', '/api/config').catch((e) => { configImpressao = undefined; throw e; });
   let naCentral = false;
   try {
@@ -385,9 +386,9 @@ export async function imprimirComprovante(pedidoId) {
   } catch { /* central sem resposta: tenta pelo navegador */ }
   if (naCentral) {
     try {
-      await api('POST', `/api/pedidos/${pedidoId}/imprimir`);
+      await api('POST', central);
     } catch (e) {
-      aviso(`${e.message} Clique em "Imprimir comprovante" para tentar de novo.`, 'erro', 12000);
+      aviso(`${e.message} Clique em "${botao}" para tentar de novo.`, 'erro', 12000);
     }
     return;
   }
@@ -395,17 +396,24 @@ export async function imprimirComprovante(pedidoId) {
   if (!quadro) {
     quadro = document.createElement('iframe');
     quadro.id = 'quadro-impressao';
-    quadro.title = 'Impressão do comprovante';
+    quadro.title = 'Impressão do cupom';
     quadro.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
     document.body.append(quadro);
   }
-  quadro.src = `/imprimir/comprovante.html?pedido=${pedidoId}&auto=1&t=${Date.now()}`;
+  quadro.dataset.botao = botao;
+  quadro.src = `${pagina}&auto=1&t=${Date.now()}`;
 }
 
-// O comprovante imprime num quadro escondido: se ele não carregar, avisa o caixa aqui.
+export const imprimirComprovante = (pedidoId) =>
+  imprimirCupom(`/api/pedidos/${pedidoId}/imprimir`, `/imprimir/comprovante.html?pedido=${pedidoId}`, 'Imprimir comprovante');
+export const imprimirSangria = (sangriaId) =>
+  imprimirCupom(`/api/sangrias/${sangriaId}/imprimir`, `/imprimir/sangria.html?id=${sangriaId}`, 'Reimprimir');
+
+// O cupom imprime num quadro escondido: se ele não carregar, avisa o caixa aqui.
 window.addEventListener('message', (e) => {
   if (e.origin === location.origin && e.data?.erroImpressao) {
-    aviso(`O comprovante não imprimiu: ${e.data.erroImpressao} Clique em "Imprimir comprovante" para tentar de novo.`, 'erro', 10000);
+    const botao = document.getElementById('quadro-impressao')?.dataset.botao ?? 'Imprimir comprovante';
+    aviso(`O cupom não imprimiu: ${e.data.erroImpressao} Clique em "${botao}" para tentar de novo.`, 'erro', 10000);
   }
 });
 

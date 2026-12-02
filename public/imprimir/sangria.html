@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sangria</title>
+  <style>
+    /* Impressora térmica de 58 mm (área útil ~48 mm), igual ao comprovante de compra */
+    @page { size: 58mm auto; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #000; background: #fff; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; line-height: 1.3; }
+    .cupom { width: 58mm; padding: 2mm 4mm 6mm; }
+    h1 { font-size: 11pt; text-align: center; margin: 0 0 1mm; }
+    .centro { text-align: center; }
+    .titulo { font-size: 20pt; font-weight: 900; text-align: center; margin: 1mm 0; }
+    hr { border: 0; border-top: 1px dashed #000; margin: 2mm 0; }
+    .linha { display: flex; justify-content: space-between; gap: 2mm; }
+    .linha span:last-child { white-space: nowrap; }
+    .total { font-size: 12pt; font-weight: 900; }
+    .pequeno { font-size: 7.5pt; }
+    .assinatura { margin-top: 12mm; border-top: 1px solid #000; padding-top: 1mm; text-align: center; font-size: 8pt; }
+    b { font-weight: 900; }
+    @media screen { body { background: #ddd; } .cupom { background: #fff; margin: 12px auto; } }
+  </style>
+</head>
+<body>
+  <div class="cupom" id="cupom">Carregando…</div>
+  <script type="module">
+    import { api, esc, reais, dataHora } from '/js/comum.js';
+    const q = new URLSearchParams(location.search);
+    let s, config;
+    try {
+      [s, config] = await Promise.all([api('GET', `/api/sangrias/${Number(q.get('id'))}`), api('GET', '/api/config')]);
+    } catch (e) {
+      document.getElementById('cupom').textContent = e.message;
+      // Impresso num quadro escondido da tela do caixa: avisa a tela para o caixa saber que não saiu.
+      if (window.parent !== window) window.parent.postMessage({ erroImpressao: e.message }, location.origin);
+      throw e;
+    }
+    document.getElementById('cupom').innerHTML = `
+      <h1>${esc(config.nome_evento)}</h1>
+      ${config.treinamento ? '<div class="centro"><b>*** TREINO · SEM VALOR ***</b></div>' : ''}
+      <div class="titulo">SANGRIA</div>
+      ${s.cancelada_em ? '<div class="centro"><b>*** CANCELADA ***</b></div>' : ''}
+      <div class="centro pequeno">Nº ${s.id} · ${dataHora(s.criado_em)}</div>
+      <hr>
+      <div class="linha"><span>Caixa</span><span>${esc(s.caixa_nome)}</span></div>
+      <div class="linha total"><span>VALOR RETIRADO</span><span>${reais(s.valor_centavos)}</span></div>
+      ${s.observacao ? `<div>Obs.: ${esc(s.observacao)}</div>` : ''}
+      <div class="pequeno">Feita por: ${esc(s.feita_por_nome)}</div>
+      <hr>
+      <div class="assinatura">Caixa (${esc(s.caixa_nome)})</div>
+      <div class="assinatura">Recebido por</div>`;
+    if (q.get('auto') === '1') {
+      // pequena espera para o navegador terminar de desenhar antes de imprimir
+      setTimeout(() => window.print(), 150);
+    }
+  </script>
+</body>
+</html>

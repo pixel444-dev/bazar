@@ -137,6 +137,26 @@ export function montarCupom(p, config = {}) {
   return c.bytes(FIM).buffer();
 }
 
+// Comprovante de sangria: vai junto com o dinheiro retirado, assinado por quem entregou e por quem recebeu.
+export function montarSangria(s, config = {}) {
+  const c = new Cupom().bytes(INICIO, LINHAS_JUNTAS, CENTRO, NEGRITO);
+  c.paragrafo(config.nome_evento || 'Bazar');
+  if (config.treinamento) c.texto('*** TREINO - SEM VALOR ***\n');
+  c.bytes(GRANDE).paragrafo('SANGRIA', COLUNAS / 2).bytes(NORMAL);
+  if (s.cancelada_em) c.texto('*** CANCELADA ***\n');
+  c.bytes(SEM_NEGRITO).paragrafo(`No ${s.id} - ${dataHora(s.criado_em)}`);
+  c.bytes(ESQUERDA).tracejado();
+  c.linhas(linhaValor('Caixa', s.caixa_nome));
+  c.bytes(NEGRITO).linhas(linhaValor('VALOR RETIRADO', reais(s.valor_centavos))).bytes(SEM_NEGRITO);
+  if (s.observacao) c.paragrafo(`Obs.: ${s.observacao}`);
+  c.paragrafo(`Feita por: ${s.feita_por_nome}`);
+  c.tracejado();
+  // Espaço para assinar à mão acima de cada linha.
+  c.bytes(ESC, 0x32).texto('\n\n\n').texto('_'.repeat(COLUNAS) + '\n').bytes(CENTRO).paragrafo(`Caixa (${s.caixa_nome})`);
+  c.bytes(ESQUERDA).texto('\n\n\n').texto('_'.repeat(COLUNAS) + '\n').bytes(CENTRO).texto('Recebido por\n');
+  return c.bytes(FIM).buffer();
+}
+
 export function montarTeste(config = {}) {
   const c = new Cupom().bytes(INICIO, CENTRO, NEGRITO, ALTO);
   c.paragrafo(config.nome_evento || 'Bazar').bytes(NORMAL, SEM_NEGRITO);
