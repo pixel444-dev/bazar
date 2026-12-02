@@ -33,7 +33,7 @@ export function criarVendas(db, aoMudar = () => {}) {
     const p = db.prepare(`${SQL_PEDIDO} WHERE p.id = ?`).get(id);
     if (!p) return null;
     p.itens = db.prepare(`
-      SELECT i.movel_codigo AS codigo, i.preco_centavos, m.descricao, t.nome AS tipo_nome
+      SELECT i.movel_codigo AS codigo, i.preco_centavos, m.preco_centavos AS preco_tabela_centavos, m.descricao, t.nome AS tipo_nome
       FROM itens i
       JOIN moveis m ON m.codigo = i.movel_codigo
       LEFT JOIN tipos t ON t.id = m.tipo_id
@@ -148,6 +148,30 @@ export function criarVendas(db, aoMudar = () => {}) {
           .run(Date.now(), usuario.id, p.id);
       }
       registrar(usuario.id, 'removeu_item', { pedido: p.id, codigo });
+    });
+    aoMudar();
+    return pedido(pedidoId);
+  }
+
+  // O caixa muda o preço de um móvel só neste pedido (desconto na hora); a etiqueta/catálogo não muda.
+  function alterarPreco(usuario, pedidoId, codigoBruto, precoBruto) {
+    const codigo = Number(codigoBruto);
+    const preco = Number(precoBruto);
+    if (!Number.isSafeInteger(preco) || preco <= 0 || preco > TROCO_MAXIMO) {
+      throw new ErroHttp(400, 'Digite um preço válido, maior que zero.');
+    }
+    expirarVencidos();
+    transacao(db, () => {
+      const p = exigirPedido(pedidoId);
+      if (p.status === 'expirado') {
+        throw new ErroHttp(409, 'A reserva desse pedido expirou. Clique em "Reativar" antes de mudar o preço.');
+      }
+      if (p.status !== 'aguardando') throw new ErroHttp(409, `Esse pedido está ${ROTULO[p.status]}; não dá para mudar o preço.`);
+      const item = p.itens.find((i) => i.codigo === codigo);
+      if (!item) throw new ErroHttp(404, `O ${codigoFmt(codigo)} não está nesse pedido.`);
+      if (item.preco_centavos === preco) return;
+      db.prepare('UPDATE itens SET preco_centavos = ? WHERE pedido_id = ? AND movel_codigo = ?').run(preco, p.id, codigo);
+      registrar(usuario.id, 'alterou_preco', { pedido: p.id, codigo, de: item.preco_centavos, para: preco });
     });
     aoMudar();
     return pedido(pedidoId);
@@ -414,7 +438,7 @@ export function criarVendas(db, aoMudar = () => {}) {
   }
 
   return {
-    pedido, exigirPedido, podeVer, expirarVencidos, rascunho, reservar, removerItem, finalizar,
+    pedido, exigirPedido, podeVer, expirarVencidos, rascunho, reservar, removerItem, alterarPreco, finalizar,
     atualizarCliente, cancelar, descartar, reativar, pagar, receberDepois, marcarEntrega, adicionarComprovante, listarPedidos,
   };
 }

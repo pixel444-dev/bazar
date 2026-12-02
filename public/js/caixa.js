@@ -181,8 +181,11 @@ function desenharDetalhe(p) {
           ${p.itens.map((i) => `<tr>
             <td><span class="cod">${codigo(i.codigo)}</span></td>
             <td>${descricaoMovel(i)}</td>
-            <td class="num">${reais(i.preco_centavos)}</td>
-            ${alteravel ? `<td class="num"><button class="botao pequeno secundario" data-remover="${i.codigo}">Tirar</button></td>` : ''}
+            <td class="num">${reais(i.preco_centavos)}${i.preco_tabela_centavos && i.preco_tabela_centavos !== i.preco_centavos
+              ? `<br><small class="suave">etiqueta: <s>${reais(i.preco_tabela_centavos)}</s></small>` : ''}</td>
+            ${alteravel ? `<td class="num"><span class="grupo-botoes" style="justify-content:flex-end">
+              <button class="botao pequeno secundario" data-preco="${i.codigo}">Alterar preço</button>
+              <button class="botao pequeno secundario" data-remover="${i.codigo}">Tirar</button></span></td>` : ''}
           </tr>`).join('')}
         </tbody>
         <tfoot><tr><th colspan="2">Total</th><th class="num total-grande">${reais(p.total_centavos)}</th>${alteravel ? '<th></th>' : ''}</tr></tfoot>
@@ -238,6 +241,10 @@ function ligarDetalhe(p) {
     });
   }
 
+  for (const b of detalhe.querySelectorAll('[data-preco]')) {
+    b.addEventListener('click', () => editarPreco(p, Number(b.dataset.preco), b.closest('tr')));
+  }
+
   const form = detalhe.querySelector('#form-pagamento');
   if (form) ligarPagamento(form, p, p.status === 'pago');
 
@@ -288,6 +295,57 @@ function ligarDetalhe(p) {
       e.target.value = ''; // deixa escolher a mesma foto de novo depois de um erro
     }
   });
+}
+
+// Troca o preço de um móvel só neste pedido. Enquanto edita, a atualização automática não redesenha a tela.
+function editarPreco(p, cod, linha) {
+  const item = p.itens.find((i) => i.codigo === cod);
+  if (!item || !linha) return;
+  editandoCliente = true;
+  const celPreco = linha.cells[2];
+  const celAcoes = linha.cells[3];
+  celPreco.innerHTML = `<form class="form-preco" autocomplete="off" style="display:flex;gap:6px;justify-content:flex-end;align-items:center">
+      R$ <input name="preco" inputmode="decimal" value="${centavosParaTexto(item.preco_centavos)}" style="width:110px;margin:0;padding:6px 8px;text-align:right">
+    </form>
+    ${item.preco_tabela_centavos ? `<small class="suave">etiqueta: ${reais(item.preco_tabela_centavos)}</small>` : ''}`;
+  celAcoes.innerHTML = `<span class="grupo-botoes" style="justify-content:flex-end">
+      <button class="botao pequeno primario" data-salvar>Salvar</button>
+      <button class="botao pequeno secundario" data-voltar>Cancelar</button></span>`;
+  const form = celPreco.querySelector('form');
+  const campo = form.preco;
+  campo.focus();
+  campo.select();
+
+  let salvando = false;
+  async function salvar() {
+    if (salvando) return;
+    const novo = paraCentavos(campo.value);
+    if (!(novo > 0)) {
+      aviso('Digite o novo preço (maior que zero).', 'erro');
+      campo.focus();
+      return;
+    }
+    if (novo === item.preco_centavos) return abrir(p.id, true);
+    salvando = true;
+    try {
+      await api('PUT', `/api/pedidos/${p.id}/itens/${cod}/preco`, { preco_centavos: novo });
+      aviso(`${codigo(cod)}: preço alterado de ${reais(item.preco_centavos)} para ${reais(novo)}.`, 'ok');
+      await abrir(p.id, true);
+      carregarLista();
+    } catch (erro) {
+      aviso(erro.message, 'erro', 7000);
+      salvando = false;
+    }
+  }
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    salvar();
+  });
+  campo.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') abrir(p.id, true);
+  });
+  celAcoes.querySelector('[data-salvar]').addEventListener('click', salvar);
+  celAcoes.querySelector('[data-voltar]').addEventListener('click', () => abrir(p.id, true));
 }
 
 function ligarPagamento(form, p, recebendoDepois) {

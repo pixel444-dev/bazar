@@ -243,6 +243,30 @@ test('cancelar pedido pago devolve o móvel (só admin)', async () => {
   assert.equal(r.formas.total, 15000, 'pagamentos do pedido cancelado saem do fechamento');
 });
 
+test('caixa altera o preço de um móvel só no pedido, antes de receber', async () => {
+  ok(await beto.req('POST', '/api/rascunho/itens', { codigo: 4 }));
+  const p = ok(await beto.req('POST', '/api/rascunho/finalizar', dadosCliente(cidadeId)));
+  const url = `/api/pedidos/${p.id}/itens/4/preco`;
+
+  assert.equal((await beto.req('PUT', url, { preco_centavos: 1000 })).status, 403, 'vendedor não muda preço');
+  assert.equal((await carla.req('PUT', url, { preco_centavos: 0 })).status, 400);
+  assert.equal((await carla.req('PUT', url, { preco_centavos: -500 })).status, 400);
+  assert.equal((await carla.req('PUT', url, { preco_centavos: 'abc' })).status, 400);
+  assert.equal((await carla.req('PUT', `/api/pedidos/${p.id}/itens/3/preco`, { preco_centavos: 1000 })).status, 404);
+
+  const novo = ok(await carla.req('PUT', url, { preco_centavos: 25000 }));
+  assert.equal(novo.total_centavos, 25000);
+  assert.equal(novo.itens[0].preco_tabela_centavos, 30000);
+  assert.equal(ok(await carla.req('GET', '/api/moveis/4')).preco_centavos, 30000, 'etiqueta continua igual');
+  assert.equal(ok(await carla.req('GET', `/api/pedidos?busca=${p.id}`))[0].total_centavos, 25000);
+
+  const errado = await carla.req('POST', `/api/pedidos/${p.id}/pagar`, { pagamentos: [{ forma: 'pix', valor_centavos: 30000 }] });
+  assert.match(errado.dados.erro, /não bate/, 'cobra o preço novo');
+
+  ok(await carla.req('POST', `/api/pedidos/${p.id}/cancelar`));
+  assert.equal((await carla.req('PUT', url, { preco_centavos: 20000 })).status, 409, 'pedido cancelado não muda');
+});
+
 test('backup gera arquivo de banco', async () => {
   const b = ok(await admin.req('POST', '/api/admin/backup'));
   assert.ok(fs.existsSync(b.arquivo));

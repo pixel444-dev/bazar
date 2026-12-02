@@ -180,6 +180,8 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   });
   rota('PUT', '/api/pedidos/:id/cliente', TODOS, ({ usuario, params, corpo }) => vendas.atualizarCliente(usuario, params.id, corpo));
   rota('DELETE', '/api/pedidos/:id/itens/:codigo', TODOS, ({ usuario, params }) => vendas.removerItem(usuario, params.id, params.codigo));
+  rota('PUT', '/api/pedidos/:id/itens/:codigo/preco', CAIXA,
+    ({ usuario, params, corpo }) => vendas.alterarPreco(usuario, params.id, params.codigo, corpo.preco_centavos));
   rota('POST', '/api/pedidos/:id/cancelar', TODOS, ({ usuario, params }) => vendas.cancelar(usuario, params.id));
   rota('POST', '/api/pedidos/:id/reativar', CAIXA, ({ usuario, params }) => vendas.reativar(usuario, params.id));
   rota('POST', '/api/pedidos/:id/pagar', CAIXA, ({ usuario, params, corpo }) => vendas.pagar(usuario, params.id, corpo));
