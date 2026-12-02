@@ -24,7 +24,7 @@ export function resumo(db) {
     pedidos[r.status] = r.n;
   }
 
-  const formas = { dinheiro: 0, pix: 0, cartao: 0, entrega: 0, total: 0 };
+  const formas = { dinheiro: 0, pix: 0, cartao: 0, entrega: 0, depois: 0, total: 0 };
   const caixas = new Map();
   const linhas = db.prepare(`
     SELECT pg.caixa_id, u.nome, pg.forma, SUM(pg.valor_centavos) AS total, COUNT(DISTINCT pg.pedido_id) AS pedidos
@@ -35,7 +35,7 @@ export function resumo(db) {
   for (const l of linhas) {
     formas[l.forma] += l.total;
     formas.total += l.total;
-    const c = caixas.get(l.caixa_id) ?? { caixa_id: l.caixa_id, nome: l.nome, dinheiro: 0, pix: 0, cartao: 0, entrega: 0, total: 0 };
+    const c = caixas.get(l.caixa_id) ?? { caixa_id: l.caixa_id, nome: l.nome, dinheiro: 0, pix: 0, cartao: 0, entrega: 0, depois: 0, total: 0 };
     c[l.forma] += l.total;
     c.total += l.total;
     caixas.set(l.caixa_id, c);
@@ -67,6 +67,12 @@ export function resumo(db) {
   entregas.a_receber = naEntrega.a_receber;
   entregas.recebido_na_entrega = naEntrega.recebido;
 
+  // Pagar depois: móveis já separados para o cliente, que ainda vai voltar ao caixa para pagar.
+  const depois = db.prepare(`
+    SELECT COALESCE(SUM(pg.valor_centavos), 0) AS a_receber, COUNT(DISTINCT pg.pedido_id) AS pedidos
+    FROM pagamentos pg JOIN pedidos p ON p.id = pg.pedido_id AND p.status = 'pago'
+    WHERE pg.forma = 'depois'`).get();
+
   // Quanto entra se tudo o que tem preço for vendido: o que já foi pago mais o preço de quem ainda está no galpão.
   // Etiquetas sem cadastro ficam de fora, porque ainda não têm preço.
   const precos = { disponivel: 0, reservado: 0 };
@@ -90,6 +96,7 @@ export function resumo(db) {
     caixas: [...caixas.values()].sort(porNome),
     vendedores,
     entregas,
+    depois,
     tipos: estoquePorTipo(db),
   };
 }
@@ -133,7 +140,7 @@ export function relatorioFinal(db, vendas) {
   };
 }
 
-const NOME_FORMA = { dinheiro: 'Dinheiro', pix: 'Pix', cartao: 'Cartão', entrega: 'Na entrega' };
+const NOME_FORMA = { dinheiro: 'Dinheiro', pix: 'Pix', cartao: 'Cartão', entrega: 'Na entrega', depois: 'Falta pagar' };
 const valorBr = (centavos) => (centavos / 100).toFixed(2).replace('.', ',');
 const celula = (v) => `"${String(v ?? '').replaceAll('"', '""')}"`;
 

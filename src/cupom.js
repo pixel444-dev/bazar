@@ -27,7 +27,7 @@ const LINHAS_JUNTAS = [ESC, 0x33, 26];
 // Volta ao espaçamento padrão e avança o papel o mesmo tanto de sempre para a última linha passar
 // da serrilha (e corta, se tiver guilhotina). Menos que isso, o fim do cupom fica preso na impressora.
 const FIM = [ESC, 0x32, ESC, 0x64, 4, GS, 0x56, 0x42, 0];
-const ROTULO_FORMA = { dinheiro: 'Dinheiro', pix: 'Pix', cartao: 'Cartão', entrega: 'Na entrega' };
+const ROTULO_FORMA = { dinheiro: 'Dinheiro', pix: 'Pix', cartao: 'Cartão', entrega: 'Na entrega', depois: 'Pagar depois' };
 
 // Só letras sem acento (ASCII). A MTP-II não tem todos os acentos: no teste de 30/11/2026 o "ó"
 // de "Móveis" sumiu junto com as letras seguintes. Sem acento sai legível sempre; aspas curvas e
@@ -109,9 +109,11 @@ export function montarCupom(p, config = {}) {
   for (const i of p.itens) {
     c.linhas(linhaValor(`${codigoFmt(i.codigo)} ${i.tipo_nome}${i.descricao ? ` ${i.descricao}` : ''}`, reais(i.preco_centavos)));
   }
-  // Com uma forma só, ela vai na linha do total; o que fica para a entrega tem linha própria em destaque.
-  const pagos = p.pagamentos.filter((x) => x.forma !== 'entrega');
-  const naEntrega = p.pagamentos.filter((x) => x.forma === 'entrega').reduce((s, x) => s + x.valor_centavos, 0);
+  // Com uma forma só, ela vai na linha do total; o que fica para a entrega ou para depois tem linha própria em destaque.
+  const pagos = p.pagamentos.filter((x) => x.forma !== 'entrega' && x.forma !== 'depois');
+  const somaForma = (forma) => p.pagamentos.filter((x) => x.forma === forma).reduce((s, x) => s + x.valor_centavos, 0);
+  const naEntrega = somaForma('entrega');
+  const depois = somaForma('depois');
   const formaUnica = p.pagamentos.length === 1 ? ` (${ROTULO_FORMA[p.pagamentos[0].forma] ?? p.pagamentos[0].forma})` : '';
   c.bytes(NEGRITO).linhas(linhaValor(`TOTAL${formaUnica}`, reais(p.total_centavos))).bytes(SEM_NEGRITO);
   if (!formaUnica) for (const x of pagos) c.linhas(linhaValor(ROTULO_FORMA[x.forma] ?? x.forma, reais(x.valor_centavos)));
@@ -120,6 +122,10 @@ export function montarCupom(p, config = {}) {
     c.linhas(linhaValor(`Troco (de ${reais(dinheiro + p.troco_centavos)})`, reais(p.troco_centavos)));
   }
   if (naEntrega) c.bytes(NEGRITO).linhas(linhaValor('PAGAR AO ENTREGADOR', reais(naEntrega))).bytes(SEM_NEGRITO);
+  if (depois) {
+    c.bytes(NEGRITO).linhas(linhaValor('FALTA PAGAR', reais(depois))).bytes(SEM_NEGRITO);
+    c.paragrafo('Movel separado no seu nome. Falta pagar no caixa do bazar.');
+  }
 
   c.tracejado();
   c.paragrafo(p.cliente_nome);

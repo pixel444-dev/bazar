@@ -41,7 +41,7 @@
   </div>
   <div class="pagina" id="pagina">Carregando…</div>
   <script type="module">
-    import { api, esc, reais, codigo, dataHora, telefoneFmt, aReceberNaEntrega } from '/js/comum.js';
+    import { api, esc, reais, codigo, dataHora, telefoneFmt, aReceberNaEntrega, faltaPagar } from '/js/comum.js';
     const q = new URLSearchParams(location.search);
     const todos = q.get('todos') === '1';
     document.getElementById('todos').checked = todos;
@@ -75,6 +75,10 @@
     const totalCobrar = aCobrar.reduce((s, p) => s + aReceberNaEntrega(p), 0);
     const blocoCobrar = (p) => {
       const valor = aReceberNaEntrega(p);
+      const depois = faltaPagar(p);
+      if (depois && !p.entregue) {
+        return `<div class="cobrar"><span>⚠ AINDA NÃO PAGOU (pagar depois) · confirme com o caixa antes de entregar</span><span>${reais(depois)}</span></div>`;
+      }
       if (!valor || p.entregue) return '';
       const pago = p.total_centavos - valor;
       return `<div class="cobrar"><span>⚠ COBRAR DO CLIENTE NA ENTREGA</span><span>${reais(valor)}</span></div>

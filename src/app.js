@@ -181,6 +181,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   rota('POST', '/api/pedidos/:id/cancelar', TODOS, ({ usuario, params }) => vendas.cancelar(usuario, params.id));
   rota('POST', '/api/pedidos/:id/reativar', CAIXA, ({ usuario, params }) => vendas.reativar(usuario, params.id));
   rota('POST', '/api/pedidos/:id/pagar', CAIXA, ({ usuario, params, corpo }) => vendas.pagar(usuario, params.id, corpo));
+  rota('POST', '/api/pedidos/:id/receber-depois', CAIXA, ({ usuario, params, corpo }) => vendas.receberDepois(usuario, params.id, corpo));
   rota('POST', '/api/pedidos/:id/imprimir', CAIXA, async ({ params }) => {
     const config = configCupom();
     if (!config.impressora_cupom) throw new ErroHttp(400, 'Nenhuma impressora de cupom configurada. Veja em Configurações.');

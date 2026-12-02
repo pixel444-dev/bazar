@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS itens (
 CREATE TABLE IF NOT EXISTS pagamentos (
   id INTEGER PRIMARY KEY,
   pedido_id INTEGER NOT NULL REFERENCES pedidos(id),
-  forma TEXT NOT NULL CHECK (forma IN ('dinheiro', 'pix', 'cartao', 'entrega')),
+  forma TEXT NOT NULL CHECK (forma IN ('dinheiro', 'pix', 'cartao', 'entrega', 'depois')),
   valor_centavos INTEGER NOT NULL CHECK (valor_centavos > 0),
   caixa_id INTEGER NOT NULL REFERENCES usuarios(id),
   criado_em INTEGER NOT NULL
@@ -152,17 +152,17 @@ export function abrirBanco(arquivo) {
 }
 
 // Bancos criados antes da conferência ganham a coluna nova. E, como o SQLite não altera o CHECK
-// de uma tabela, bancos criados antes do pagamento na entrega têm a tabela de pagamentos recriada
-// com a regra nova, mantendo os dados.
+// de uma tabela, bancos criados antes do pagamento na entrega ou do "pagar depois" têm a tabela de
+// pagamentos recriada com a regra nova, mantendo os dados.
 function migrar(db) {
   const colunasMoveis = db.prepare('PRAGMA table_info(moveis)').all().map((c) => c.name);
   if (!colunasMoveis.includes('conferido_em')) db.exec('ALTER TABLE moveis ADD COLUMN conferido_em INTEGER');
 
   const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pagamentos'").get();
-  if (sql.includes("'entrega'")) return;
+  if (sql.includes("'depois'")) return;
   transacao(db, () => {
     db.exec(sql.replace('CREATE TABLE pagamentos', 'CREATE TABLE pagamentos_novo')
-      .replace("('dinheiro', 'pix', 'cartao')", "('dinheiro', 'pix', 'cartao', 'entrega')"));
+      .replace(/forma IN \([^)]*\)/, "forma IN ('dinheiro', 'pix', 'cartao', 'entrega', 'depois')"));
     db.exec(`INSERT INTO pagamentos_novo SELECT * FROM pagamentos;
              DROP TABLE pagamentos;
              ALTER TABLE pagamentos_novo RENAME TO pagamentos;

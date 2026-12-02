@@ -284,6 +284,58 @@ test('pagamento na entrega: sai do romaneio para o entregador cobrar e não entr
   assert.ok(csv.dados.includes(`Pix 50,00 + Na entrega ${(aCobrar / 100).toFixed(2).replace('.', ',')}`));
 });
 
+test('pagar depois: móvel fica separado e o cliente paga mais tarde, em partes, no caixa de quem recebeu', async () => {
+  const { tipos } = ok(await admin.req('GET', '/api/config'));
+  const guardaRoupa = tipos.find((t) => t.nome === 'Guarda-roupa').id;
+  ok(await admin.req('PUT', '/api/admin/moveis/6', { tipo_id: guardaRoupa, preco_centavos: 90000, descricao: '6 portas' }));
+  ok(await beto.req('POST', '/api/rascunho/itens', { codigo: 6 }));
+  const p = ok(await beto.req('POST', '/api/rascunho/finalizar', { ...dadosCliente(cidadeId), cliente_nome: 'Ronaldo' }));
+  const antes = ok(await admin.req('GET', '/api/relatorios/resumo'));
+
+  const pago = ok(await carla.req('POST', `/api/pedidos/${p.id}/pagar`, {
+    pagamentos: [{ forma: 'pix', valor_centavos: 20000 }, { forma: 'depois', valor_centavos: 70000 }],
+  }));
+  assert.equal(pago.status, 'pago');
+  assert.equal(ok(await ana.req('GET', '/api/moveis/6')).status, 'vendido', 'ninguém mais consegue reservar');
+  assert.equal((await ana.req('POST', '/api/rascunho/itens', { codigo: 6 })).status, 409);
+
+  let r = ok(await admin.req('GET', '/api/relatorios/resumo'));
+  assert.equal(r.formas.depois, 70000);
+  assert.equal(r.formas.total, antes.formas.total + 90000);
+  assert.equal(r.formas.dinheiro, antes.formas.dinheiro, 'não entra na gaveta');
+  assert.deepEqual(r.depois, { a_receber: 70000, pedidos: 1 });
+  assert.equal(r.caixas.find((c) => c.nome === 'Carla').depois, 70000);
+
+  const lista = ok(await carla.req('GET', '/api/pedidos?status=pago&falta_pagar=1'));
+  assert.deepEqual(lista.map((x) => [x.id, x.falta_pagar_centavos]), [[p.id, 70000]]);
+
+  const nada = await carla.req('POST', `/api/pedidos/${p.id}/receber-depois`, { pagamentos: [{ forma: 'depois', valor_centavos: 70000 }] });
+  assert.equal(nada.status, 400, 'deixar tudo para depois de novo não é receber');
+  const errado = await carla.req('POST', `/api/pedidos/${p.id}/receber-depois`, { pagamentos: [{ forma: 'pix', valor_centavos: 90000 }] });
+  assert.equal(errado.status, 400, 'só recebe o que falta, não o total');
+  assert.equal((await beto.req('POST', `/api/pedidos/${p.id}/receber-depois`, { pagamentos: [{ forma: 'pix', valor_centavos: 70000 }] })).status, 403);
+
+  // Paga uma parte em dinheiro (com troco) com o admin; o resto continua para depois.
+  const parte = ok(await admin.req('POST', `/api/pedidos/${p.id}/receber-depois`, {
+    pagamentos: [{ forma: 'dinheiro', valor_centavos: 30000 }, { forma: 'depois', valor_centavos: 40000 }], troco_centavos: 2000,
+  }));
+  assert.deepEqual(parte.pagamentos.map((x) => [x.forma, x.valor_centavos]), [['pix', 20000], ['dinheiro', 30000], ['depois', 40000]]);
+  assert.equal(parte.troco_centavos, 2000);
+  r = ok(await admin.req('GET', '/api/relatorios/resumo'));
+  assert.equal(r.caixas.find((c) => c.nome === 'Admin').dinheiro, (antes.caixas.find((c) => c.nome === 'Admin')?.dinheiro ?? 0) + 30000,
+    'o dinheiro entra no caixa de quem recebeu');
+  assert.equal(r.caixas.find((c) => c.nome === 'Carla').depois, 0);
+  assert.deepEqual(r.depois, { a_receber: 40000, pedidos: 1 });
+
+  const fim = ok(await carla.req('POST', `/api/pedidos/${p.id}/receber-depois`, { pagamentos: [{ forma: 'cartao', valor_centavos: 40000 }] }));
+  assert.ok(!fim.pagamentos.some((x) => x.forma === 'depois'));
+  r = ok(await admin.req('GET', '/api/relatorios/resumo'));
+  assert.deepEqual(r.depois, { a_receber: 0, pedidos: 0 });
+  assert.equal(r.formas.total, antes.formas.total + 90000, 'o total vendido não muda ao receber');
+  assert.deepEqual(ok(await carla.req('GET', '/api/pedidos?status=pago&falta_pagar=1')), []);
+  assert.equal((await carla.req('POST', `/api/pedidos/${p.id}/receber-depois`, { pagamentos: [{ forma: 'pix', valor_centavos: 1 }] })).status, 409);
+});
+
 test('banco antigo ganha a forma de pagamento na entrega sem perder pagamentos', async () => {
   const { abrirBanco } = await import('../src/db.js');
   const arquivo = path.join(pasta, 'antigo.db');
@@ -304,8 +356,9 @@ test('banco antigo ganha a forma de pagamento na entrega sem perder pagamentos',
 
   db = abrirBanco(arquivo);
   db.exec(`INSERT INTO pagamentos (pedido_id, forma, valor_centavos, caixa_id, criado_em) VALUES (1, 'entrega', 100, 1, 0)`);
+  db.exec(`INSERT INTO pagamentos (pedido_id, forma, valor_centavos, caixa_id, criado_em) VALUES (1, 'depois', 50, 1, 0)`);
   assert.deepEqual(db.prepare('SELECT forma, valor_centavos FROM pagamentos ORDER BY id').all().map((x) => ({ ...x })),
-    [{ forma: 'pix', valor_centavos: 900 }, { forma: 'entrega', valor_centavos: 100 }]);
+    [{ forma: 'pix', valor_centavos: 900 }, { forma: 'entrega', valor_centavos: 100 }, { forma: 'depois', valor_centavos: 50 }]);
   assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'idx_pagamentos_pedido'").get());
   db.close();
 });

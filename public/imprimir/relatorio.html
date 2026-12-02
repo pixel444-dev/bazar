@@ -10,7 +10,7 @@
     :root {
       --verde: #1d6b57; --verde-escuro: #134a3c; --verde-claro: #e6f1ed; --verde-linha: #cfe2db;
       --texto: #1d1b18; --suave: #6a645b; --linha: #e4ded5; --zebra: #faf8f5;
-      --dinheiro: #2e7d4f; --pix: #0f8fa8; --cartao: #5b4bc4; --entrega: #d4891a;
+      --dinheiro: #2e7d4f; --pix: #0f8fa8; --cartao: #5b4bc4; --entrega: #d4891a; --depois: #b8452e;
     }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { margin: 0; font-family: "Segoe UI", system-ui, Roboto, Arial, sans-serif; font-size: 9.5pt; line-height: 1.4; color: var(--texto); }
@@ -48,7 +48,7 @@
     /* Formas de pagamento */
     .faixa { display: flex; height: 4mm; border-radius: 2mm; overflow: hidden; background: var(--linha); margin-bottom: 3mm; }
     .faixa span { display: block; height: 100%; }
-    .formas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; }
+    .formas { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3mm; }
     .forma { border: 1px solid var(--linha); border-top: 1.2mm solid var(--cor); border-radius: 2.5mm; padding: 3mm 3.5mm; }
     .forma small { display: flex; justify-content: space-between; font-weight: 600; color: var(--suave); }
     .forma small em { font-style: normal; color: var(--cor); font-weight: 700; }
@@ -132,8 +132,8 @@
     }
     const { resumo: r, pedidos, nao_vendidos: sobras, sem_cadastro: semCadastro } = final;
 
-    const FORMAS = ['dinheiro', 'pix', 'cartao', 'entrega'];
-    const NOME_CURTO = { ...ROTULO_FORMA, entrega: 'Na entrega' };
+    const FORMAS = ['dinheiro', 'pix', 'cartao', 'entrega', 'depois'];
+    const NOME_CURTO = { ...ROTULO_FORMA, entrega: 'Na entrega', depois: 'Pagar depois' };
     const pct = (parte, todo) => (todo ? (parte / todo) * 100 : 0);
     const pctTxt = (parte, todo) => `${pct(parte, todo).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
     const data = (ms) => new Date(ms).toLocaleDateString('pt-BR');
@@ -224,10 +224,12 @@
               <strong>${reais(r.formas[f])}</strong>
               <div class="det">${f === 'entrega'
                 ? `${reais(r.entregas.recebido_na_entrega)} já recebido<br>${reais(r.entregas.a_receber)} falta receber`
+                : f === 'depois' ? `Falta receber de ${r.depois.pedidos} ${r.depois.pedidos === 1 ? 'cliente' : 'clientes'}`
                 : f === 'dinheiro' ? 'Já descontado o troco' : '&nbsp;'}</div>
             </div>`).join('')}
         </div>
-        <p class="nota">"Na entrega" é o valor que o cliente paga ao entregador quando recebe o móvel; não fica na gaveta do caixa.</p>
+        <p class="nota">"Na entrega" é o valor que o cliente paga ao entregador quando recebe o móvel; não fica na gaveta do caixa.
+          "Pagar depois" é o que clientes com móvel separado ainda vão pagar no caixa.</p>
       </section>
 
       <section class="bloco">

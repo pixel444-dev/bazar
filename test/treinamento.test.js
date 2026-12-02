@@ -50,7 +50,7 @@ test('a central de treino já nasce com equipe, estoque e vendas de mentira', as
   assert.equal(contar(db, "SELECT COUNT(*) n FROM pedidos WHERE status = 'pago'"), 12);
   assert.equal(contar(db, "SELECT COUNT(*) n FROM pedidos WHERE status = 'aguardando'"), 3);
   assert.equal(contar(db, "SELECT COUNT(*) n FROM pedidos WHERE status = 'expirado'"), 1);
-  for (const forma of ['dinheiro', 'pix', 'cartao', 'entrega']) {
+  for (const forma of ['dinheiro', 'pix', 'cartao', 'entrega', 'depois']) {
     assert.ok(contar(db, `SELECT COUNT(*) n FROM pagamentos WHERE forma = '${forma}'`) > 0, forma);
   }
   const usuarios = await (await fetch(`${treino.base}/api/login/usuarios`)).json();

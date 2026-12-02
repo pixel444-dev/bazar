@@ -1,7 +1,7 @@
 import {
   api, aviso, esc, reais, codigo, hora, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, camposCliente, lerFormulario,
   seloStatus, descricaoMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, imprimirComprovante, reduzirImagem,
-  atualizarContadores, ROTULO_FORMA, aReceberNaEntrega,
+  atualizarContadores, ROTULO_FORMA, aReceberNaEntrega, faltaPagar,
 } from './comum.js';
 
 const { usuario, config } = await iniciarPagina({ titulo: 'Caixa', papeis: ['caixa', 'admin'] });
@@ -17,7 +17,8 @@ let aba = 'pedidos';
 
 async function carregarLista() {
   const busca = $('#busca').value.trim();
-  const params = new URLSearchParams(busca ? { busca } : { status: filtro });
+  // "Pagar depois": pedidos já fechados (móveis separados) em que o cliente ainda deve uma parte.
+  const params = new URLSearchParams(busca ? { busca } : filtro === 'depois' ? { status: 'pago', falta_pagar: 1 } : { status: filtro });
   const lista = await api('GET', `/api/pedidos?${params}`);
   $('#lista-pedidos').innerHTML = lista.length
     ? lista.map((p) => `
@@ -29,6 +30,7 @@ async function carregarLista() {
           <strong>${reais(p.total_centavos)}</strong>
         </div>
         ${p.status === 'aguardando' ? `<span class="contador" data-expira="${p.expira_em}"></span>` : ''}
+        ${p.falta_pagar_centavos ? `<small class="falta-pagar">Falta pagar ${reais(p.falta_pagar_centavos)}</small>` : ''}
       </button>`).join('')
     : `<p class="vazio">${busca ? 'Nada encontrado.' : 'Nenhum pedido aqui.'}</p>`;
   atualizarContadores();
@@ -94,28 +96,36 @@ function blocoCliente(p) {
     ${p.observacao ? `<p class="suave">Obs.: ${esc(p.observacao)}</p>` : ''}`;
 }
 
-function formPagamento() {
+const FORMAS_CAIXA = ['dinheiro', 'pix', 'cartao', 'entrega', 'depois'];
+
+// O mesmo formulário serve para pagar o pedido e para receber o que o cliente deixou para depois.
+function formPagamento({ titulo, botao, recebendoDepois = false }) {
   return `
     <form id="form-pagamento" class="pagamento" autocomplete="off">
-      <h3>Como o cliente vai pagar?</h3>
+      <h3>${titulo}</h3>
       <div class="atalhos">
         <button type="button" class="botao secundario" data-tudo="dinheiro">Tudo em dinheiro</button>
         <button type="button" class="botao secundario" data-tudo="pix">Tudo no Pix</button>
         <button type="button" class="botao secundario" data-tudo="cartao">Tudo no cartão</button>
         <button type="button" class="botao secundario" data-tudo="entrega">Tudo na entrega</button>
+        ${recebendoDepois ? '' : '<button type="button" class="botao secundario" data-tudo="depois">Tudo para pagar depois</button>'}
       </div>
       <div class="grade-pagamento">
         <label>Dinheiro<input name="dinheiro" inputmode="decimal" placeholder="0,00"></label>
         <label>Pix<input name="pix" inputmode="decimal" placeholder="0,00"></label>
         <label>Cartão<input name="cartao" inputmode="decimal" placeholder="0,00"></label>
         <label>Na entrega<input name="entrega" inputmode="decimal" placeholder="0,00"></label>
+        <label>${recebendoDepois ? 'Continua para depois' : 'Pagar depois'}<input name="depois" inputmode="decimal" placeholder="0,00"></label>
       </div>
       <p class="dica aviso-entrega" hidden>O cliente paga esse valor ao entregador quando receber o móvel. Ele sai no romaneio para o entregador cobrar.</p>
+      <p class="dica aviso-depois" hidden>${recebendoDepois
+        ? 'O cliente pagou só uma parte: esse valor continua em aberto, no filtro "Pagar depois".'
+        : 'Os móveis ficam separados no nome do cliente e não voltam para a venda. Quando ele vier pagar, ache o pedido no filtro "Pagar depois" (ou pelo número, nome ou telefone).'}</p>
       <label class="recebido" hidden>Quanto o cliente entregou em dinheiro? (para calcular o troco)
         <input name="recebido" inputmode="decimal" placeholder="0,00">
       </label>
       <div class="conta" id="conta"></div>
-      <button class="botao primario grande" id="confirmar" disabled>Confirmar pagamento</button>
+      <button class="botao primario grande" id="confirmar" disabled>${botao}</button>
     </form>`;
 }
 
@@ -129,9 +139,12 @@ function blocoPago(p) {
       ${aReceberNaEntrega(p) ? `<div class="mensagem alerta">${p.entregue
         ? `Entregue: o entregador recebeu ${reais(aReceberNaEntrega(p))} do cliente.`
         : `O entregador vai cobrar <strong>${reais(aReceberNaEntrega(p))}</strong> do cliente na entrega.`}</div>` : ''}
+      ${faltaPagar(p) ? `<div class="mensagem alerta">O cliente ficou de <strong>pagar depois</strong>: falta pagar
+        <strong>${reais(faltaPagar(p))}</strong>. Os móveis estão separados no nome dele.</div>` : ''}
       <p class="suave">Confirmado por ${esc(p.caixa_nome)} às ${hora(p.pago_em)}${p.entregue ? ' · <strong>já entregue</strong>' : ''}</p>
       <button class="botao primario" id="imprimir">Imprimir comprovante</button>
-    </div>`;
+    </div>
+    ${faltaPagar(p) ? formPagamento({ titulo: `O cliente veio pagar? Falta ${reais(faltaPagar(p))}`, botao: 'Confirmar recebimento', recebendoDepois: true }) : ''}`;
 }
 
 function blocoComprovantes(p) {
@@ -173,7 +186,7 @@ function desenharDetalhe(p) {
       </table>
     </div>
 
-    ${p.status === 'aguardando' ? formPagamento() : ''}
+    ${p.status === 'aguardando' ? formPagamento({ titulo: 'Como o cliente vai pagar?', botao: 'Confirmar pagamento' }) : ''}
     ${p.status === 'pago' ? blocoPago(p) : ''}
     ${p.status === 'expirado' ? `
       <div class="mensagem alerta">A reserva expirou e os móveis voltaram para a venda. Se o cliente ainda quer,
@@ -223,7 +236,7 @@ function ligarDetalhe(p) {
   }
 
   const form = detalhe.querySelector('#form-pagamento');
-  if (form) ligarPagamento(form, p);
+  if (form) ligarPagamento(form, p, p.status === 'pago');
 
   detalhe.querySelector('#imprimir')?.addEventListener('click', () => imprimirComprovante(p.id));
   detalhe.querySelector('#chamar-do-pedido')?.addEventListener('click', (e) => chamarVendedor(p.vendedor_id, p.id, e.currentTarget));
@@ -274,7 +287,8 @@ function ligarDetalhe(p) {
   });
 }
 
-function ligarPagamento(form, p) {
+function ligarPagamento(form, p, recebendoDepois) {
+  const devido = recebendoDepois ? faltaPagar(p) : p.total_centavos;
   const campos = form.elements;
   const conta = form.querySelector('#conta');
   const botao = form.querySelector('#confirmar');
@@ -287,17 +301,21 @@ function ligarPagamento(form, p) {
     const pix = v('pix');
     const cartao = v('cartao');
     const entrega = v('entrega');
+    const depois = v('depois');
     const recebido = v('recebido');
-    const invalido = [din, pix, cartao, entrega, recebido].some(Number.isNaN);
-    const soma = din + pix + cartao + entrega;
-    const falta = p.total_centavos - soma;
+    const invalido = [din, pix, cartao, entrega, depois, recebido].some(Number.isNaN);
+    const soma = din + pix + cartao + entrega + depois;
+    const falta = devido - soma;
     // Se passou do total e o excesso cabe no dinheiro, o que passou é troco:
     // o campo Dinheiro vira "quanto o cliente entregou".
     const trocoDoExcesso = !invalido && falta < 0 && -falta < din;
     const dinNoCaixa = trocoDoExcesso ? din + falta : din;
     form.querySelector('.recebido').hidden = !(din > 0) || trocoDoExcesso;
     form.querySelector('.aviso-entrega').hidden = !(entrega > 0);
-    let ok = !invalido && (falta === 0 || trocoDoExcesso);
+    form.querySelector('.aviso-depois').hidden = !(depois > 0);
+    // Recebendo o que faltava, deixar tudo para depois de novo não muda nada.
+    const nadaRecebido = recebendoDepois && depois === devido;
+    let ok = !invalido && (falta === 0 || trocoDoExcesso) && !nadaRecebido;
     let html;
     let troco = 0;
     if (invalido) html = '<span class="erro">Algum valor está inválido.</span>';
@@ -306,6 +324,7 @@ function ligarPagamento(form, p) {
       troco = -falta;
       html = `<span class="ok">✓ Fica ${reais(dinNoCaixa)} em dinheiro no caixa</span> · Troco: <strong class="troco">${reais(troco)}</strong>`;
     } else if (falta < 0) html = `<span class="erro">Passou ${reais(-falta)} do total — o troco só pode sair da parte em dinheiro</span>`;
+    else if (nadaRecebido) html = 'Digite quanto o cliente está pagando agora.';
     else html = '<span class="ok">✓ Valor confere</span>';
     if (!invalido && !trocoDoExcesso && din > 0 && recebido > 0) {
       troco = recebido - din;
@@ -319,7 +338,7 @@ function ligarPagamento(form, p) {
     conta.innerHTML = html;
     botao.disabled = !ok || enviando;
     calculo = {
-      pagamentos: [['dinheiro', dinNoCaixa], ['pix', pix], ['cartao', cartao], ['entrega', entrega]]
+      pagamentos: [['dinheiro', dinNoCaixa], ['pix', pix], ['cartao', cartao], ['entrega', entrega], ['depois', depois]]
         .filter(([, valor]) => valor > 0)
         .map(([forma, valor]) => ({ forma, valor_centavos: valor })),
       troco_centavos: Math.max(0, troco),
@@ -330,7 +349,7 @@ function ligarPagamento(form, p) {
   form.querySelector('.atalhos').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tudo]');
     if (!b) return;
-    for (const nome of ['dinheiro', 'pix', 'cartao', 'entrega']) campos[nome].value = nome === b.dataset.tudo ? centavosParaTexto(p.total_centavos) : '';
+    for (const nome of FORMAS_CAIXA) campos[nome].value = nome === b.dataset.tudo ? centavosParaTexto(devido) : '';
     campos.recebido.value = '';
     recalcular();
     if (b.dataset.tudo === 'dinheiro') campos.recebido.focus();
@@ -343,9 +362,11 @@ function ligarPagamento(form, p) {
     enviando = true;
     botao.disabled = true;
     try {
-      await api('POST', `/api/pedidos/${p.id}/pagar`, calculo);
+      await api('POST', `/api/pedidos/${p.id}/${recebendoDepois ? 'receber-depois' : 'pagar'}`, calculo);
       const naEntrega = calculo.pagamentos.find((x) => x.forma === 'entrega')?.valor_centavos;
-      aviso(`Pedido #${p.id} confirmado!${calculo.troco_centavos ? ` Troco: ${reais(calculo.troco_centavos)}` : ''}${naEntrega ? ` ${reais(naEntrega)} a cobrar na entrega.` : ''}`, 'ok', 6000);
+      const depois = calculo.pagamentos.find((x) => x.forma === 'depois')?.valor_centavos;
+      const titulo = recebendoDepois ? `Pagamento do pedido #${p.id} recebido!` : `Pedido #${p.id} confirmado!`;
+      aviso(`${titulo}${calculo.troco_centavos ? ` Troco: ${reais(calculo.troco_centavos)}` : ''}${naEntrega ? ` ${reais(naEntrega)} a cobrar na entrega.` : ''}${depois ? ` Ficou ${reais(depois)} para pagar depois.` : ''}`, 'ok', 6000);
       imprimirComprovante(p.id);
       await abrir(p.id, true);
       carregarLista();
@@ -365,7 +386,7 @@ async function carregarFechamento() {
   const r = await api('GET', '/api/relatorios/resumo');
   const linha = (c, destaque) => `<tr ${destaque ? 'style="font-weight:700"' : ''}>
       <td>${esc(c.nome)}</td><td class="num">${c.pedidos ?? 0}</td><td class="num">${reais(c.dinheiro)}</td>
-      <td class="num">${reais(c.pix)}</td><td class="num">${reais(c.cartao)}</td><td class="num">${reais(c.entrega)}</td><td class="num">${reais(c.total)}</td></tr>`;
+      <td class="num">${reais(c.pix)}</td><td class="num">${reais(c.cartao)}</td><td class="num">${reais(c.entrega)}</td><td class="num">${reais(c.depois)}</td><td class="num">${reais(c.total)}</td></tr>`;
   const meu = r.caixas.find((c) => c.caixa_id === usuario.id);
   $('#fechamento').innerHTML = `
     <div class="estatisticas">
@@ -374,14 +395,17 @@ async function carregarFechamento() {
       <div class="estatistica"><small>Meu caixa: cartão</small><strong>${reais(meu?.cartao ?? 0)}</strong></div>
       <div class="estatistica"><small>Meu caixa: pago na entrega</small><strong>${reais(meu?.entrega ?? 0)}</strong></div>
       <div class="estatistica"><small>Meus pedidos pagos</small><strong>${meu?.pedidos ?? 0}</strong></div>
+      <div class="estatistica"><small>Todos: falta receber (pagar depois)</small><strong>${reais(r.depois.a_receber)}</strong></div>
     </div>
     <div class="cartao">
       <div class="linha-topo"><h2>Todos os caixas</h2><button class="botao secundario nao-imprimir" onclick="window.print()">Imprimir</button></div>
       <p class="dica">O valor em dinheiro já desconta o troco. Some o fundo de troco que a gaveta tinha no início.
-        "Na entrega" não está na gaveta: é o que os entregadores cobram dos clientes.</p>
+        "Na entrega" não está na gaveta: é o que os entregadores cobram dos clientes.
+        "Depois" também não: é o que os clientes ainda vão pagar no caixa. Quando o cliente paga, o valor
+        sai de "Depois" e entra no caixa de quem recebeu.</p>
       <div class="rolagem"><table class="tabela">
-        <thead><tr><th>Caixa</th><th class="num">Pedidos</th><th class="num">Dinheiro</th><th class="num">Pix</th><th class="num">Cartão</th><th class="num">Na entrega</th><th class="num">Total</th></tr></thead>
-        <tbody>${r.caixas.map((c) => linha(c)).join('') || '<tr><td colspan="7" class="vazio">Nenhum pagamento ainda.</td></tr>'}</tbody>
+        <thead><tr><th>Caixa</th><th class="num">Pedidos</th><th class="num">Dinheiro</th><th class="num">Pix</th><th class="num">Cartão</th><th class="num">Na entrega</th><th class="num">Depois</th><th class="num">Total</th></tr></thead>
+        <tbody>${r.caixas.map((c) => linha(c)).join('') || '<tr><td colspan="8" class="vazio">Nenhum pagamento ainda.</td></tr>'}</tbody>
         <tfoot>${linha({ nome: 'Total geral', pedidos: r.pedidos.pago, ...r.formas }, true)}</tfoot>
       </table></div>
       <p class="suave">Atualizado às ${hora(Date.now())}</p>

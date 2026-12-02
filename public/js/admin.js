@@ -1,6 +1,6 @@
 import {
   api, aviso, esc, reais, codigo, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, lerFormulario,
-  seloMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, ROTULO_PAPEL, aReceberNaEntrega,
+  seloMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, ROTULO_PAPEL, aReceberNaEntrega, faltaPagar,
 } from './comum.js';
 
 let { config } = await iniciarPagina({ titulo: 'Administração', papeis: ['admin'] });
@@ -72,6 +72,7 @@ async function carregarPainel() {
       <div class="estatistica"><small>Pix</small><strong>${reais(r.formas.pix)}</strong></div>
       <div class="estatistica"><small>Cartão</small><strong>${reais(r.formas.cartao)}</strong></div>
       <div class="estatistica"><small>Na entrega (falta cobrar)</small><strong>${reais(r.entregas.a_receber)}</strong></div>
+      <div class="estatistica"><small>Pagar depois (falta receber)</small><strong>${reais(r.depois.a_receber)}</strong></div>
       <div class="estatistica"><small>Pedidos pagos</small><strong>${r.pedidos.pago}</strong></div>
       <div class="estatistica"><small>Aguardando no caixa</small><strong>${r.pedidos.aguardando}</strong></div>
     </div>
@@ -285,13 +286,14 @@ async function carregarEntregas() {
       <h3>${esc(cidade)} <small>(${pedidos.length})</small></h3>
       ${pedidos.map((p) => `
         <div class="entrega">
-          <input type="checkbox" data-entrega="${p.id}" data-cobrar="${aReceberNaEntrega(p)}" ${p.entregue ? 'checked' : ''} aria-label="Pedido #${p.id} entregue">
+          <input type="checkbox" data-entrega="${p.id}" data-cobrar="${aReceberNaEntrega(p)}" data-falta="${faltaPagar(p)}" ${p.entregue ? 'checked' : ''} aria-label="Pedido #${p.id} entregue">
           <div class="info">
             <div class="linha-topo"><strong>#${p.id} · ${esc(p.cliente_nome)}</strong><span>${esc(telefoneFmt(p.telefone))}</span></div>
             <div>${esc(enderecoFmt(p))}</div>
             <div class="suave">${p.itens.map((i) => `${codigo(i.codigo)} ${esc(i.tipo_nome)}`).join(' · ')}</div>
             ${p.observacao ? `<div class="suave">Obs.: ${esc(p.observacao)}</div>` : ''}
             ${aReceberNaEntrega(p) ? `<div class="mensagem alerta" style="margin:6px 0 0">${p.entregue ? 'Recebido na entrega' : 'Cobrar na entrega'}: ${reais(aReceberNaEntrega(p))}</div>` : ''}
+            ${faltaPagar(p) ? `<div class="mensagem alerta" style="margin:6px 0 0">Ainda não pagou (pagar depois): ${reais(faltaPagar(p))}</div>` : ''}
           </div>
         </div>`).join('')}
     </div>`).join('');
@@ -302,6 +304,11 @@ $('#lista-entregas').addEventListener('change', async (e) => {
   const caixa = e.target.closest('[data-entrega]');
   if (!caixa) return;
   const cobrar = caixa.dataset.cobrar && Number(caixa.dataset.cobrar);
+  const falta = Number(caixa.dataset.falta);
+  if (caixa.checked && falta && !confirm(`O cliente do pedido #${caixa.dataset.entrega} ficou de pagar depois e ainda deve ${reais(falta)} no caixa. Marcar como entregue mesmo assim?`)) {
+    caixa.checked = false;
+    return;
+  }
   if (caixa.checked && cobrar && !confirm(`O entregador recebeu ${reais(cobrar)} do cliente do pedido #${caixa.dataset.entrega}?`)) {
     caixa.checked = false;
     return;

@@ -215,12 +215,14 @@ input[type=checkbox] { display: inline-block; width: 20px; height: 20px; margin:
 .pedido-item:hover { border-color: var(--campo-borda); }
 .pedido-item.ativo { border-color: var(--primaria); box-shadow: 0 0 0 2px var(--primaria-clara); }
 .pedido-item .num { font-weight: 800; font-size: 1.05rem; }
+.pedido-item .falta-pagar { display: block; color: var(--alerta); font-weight: 800; }
 .detalhe-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .detalhe-topo h2 { font-size: 1.5rem; margin: 0; }
 .total-grande { font-size: 1.6rem !important; }
 .pagamento { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--borda); }
 .atalhos { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.grade-pagamento { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.grade-pagamento { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+@media (max-width: 1100px) { .grade-pagamento { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 760px) { .grade-pagamento { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 420px) { .grade-pagamento { grid-template-columns: 1fr; } }
 .conta { font-size: 1.15rem; padding: 6px 0 4px; }

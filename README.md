@@ -8,8 +8,8 @@ O que ele resolve:
 - **Nenhum móvel é vendido duas vezes.** Quando o vendedor digita o número da etiqueta, o móvel fica
   reservado no nome dele na hora. Se outro vendedor tentar, aparece "Já reservado por Ana (pedido #12)".
 - **Sem fichas de papel.** Nome, telefone e endereço de entrega ficam no sistema.
-- **Controle do caixa.** Cada pagamento é registrado como dinheiro, Pix, cartão ou **pagamento na entrega**
-  (pode dividir), com cálculo de troco e foto opcional do comprovante Pix.
+- **Controle do caixa.** Cada pagamento é registrado como dinheiro, Pix, cartão, **pagamento na entrega** ou
+  **pagar depois** (pode dividir), com cálculo de troco e foto opcional do comprovante Pix.
 - **Romaneio de entrega** em A4, agrupado por cidade e bairro, com a lista do que carregar no caminhão.
 
 ## Como ligar
@@ -55,7 +55,7 @@ O que já vem pronto para praticar:
 
 - 140 etiquetas: 120 móveis de 19 tipos com preço (sofás, camas, guarda-roupas…) e **20 sem cadastro**
   (do 121 ao 140) para treinar o cadastro rápido e o cadastro em lote.
-- 12 vendas pagas (dinheiro com troco, Pix, cartão, pagamento dividido e na entrega), 3 já entregues,
+- 12 vendas pagas (dinheiro com troco, Pix, cartão, pagamento dividido, na entrega e 2 de **pagar depois**), 3 já entregues,
   para o painel, o ranking, o fechamento do caixa e o romaneio terem o que mostrar.
 - 3 pedidos **esperando no caixa**, 1 **expirado** (para treinar o *Reativar*) e 1 cancelado.
 
@@ -107,8 +107,17 @@ navegador do caixa.
 - **Pagamento na entrega:** o cliente paga ao entregador quando recebe o móvel. O caixa lança o valor no
   campo *Na entrega* (pode juntar com uma parte em Pix, por exemplo). O romaneio mostra em destaque
   **COBRAR DO CLIENTE NA ENTREGA** com o valor, e o comprovante do cliente avisa quanto ele vai pagar.
-- **Fechamento:** aba *Fechamento do caixa* mostra dinheiro / Pix / cartão / na entrega de cada caixa.
-  O valor "na entrega" não está na gaveta: é o que os entregadores vão cobrar.
+- **Pagar depois:** para quem já deixou o móvel separado e vai pagar mais tarde (ex.: o guarda-roupa de
+  6 portas do Ronaldo). O vendedor faz a venda normal e o caixa lança o valor no campo *Pagar depois*
+  (ou *Tudo para pagar depois*; pode juntar com um sinal em Pix ou dinheiro). Os móveis ficam **vendidos no
+  nome do cliente** e ninguém mais consegue reservar. O comprovante sai com **FALTA PAGAR** e o valor.
+  Quando o cliente voltar, o caixa acha o pedido no filtro **Pagar depois** (ou pelo número, nome ou telefone),
+  digita quanto ele está pagando e clica em *Confirmar recebimento*. Se pagar só uma parte, o resto vai no
+  campo *Continua para depois*. O valor recebido entra no fechamento de quem recebeu, na hora em que recebeu.
+  O romaneio e a aba *Entregas* avisam quando o cliente ainda não pagou.
+- **Fechamento:** aba *Fechamento do caixa* mostra dinheiro / Pix / cartão / na entrega / depois de cada caixa.
+  Os valores "na entrega" e "depois" não estão na gaveta: são o que os entregadores vão cobrar e o que os
+  clientes ainda vão pagar no caixa.
 
 ### Impressora de cupom (térmica MTP-II, bobina 57x40)
 

@@ -2,7 +2,8 @@ import { ErroHttp, reais, codigoFmt, texto } from './util.js';
 import { transacao, lerConfig, buscarMovel } from './db.js';
 
 // 'entrega': o cliente paga ao entregador quando recebe o móvel.
-export const FORMAS = ['dinheiro', 'pix', 'cartao', 'entrega'];
+// 'depois': o móvel fica separado para o cliente, que volta para pagar no caixa (ver receberDepois).
+export const FORMAS = ['dinheiro', 'pix', 'cartao', 'entrega', 'depois'];
 const TROCO_MAXIMO = 10_000_000; // R$ 100.000,00
 
 const ROTULO = {
@@ -264,6 +265,34 @@ export function criarVendas(db, aoMudar = () => {}) {
     return { pedido: pedido(id), perdidos };
   }
 
+  // Confere o que o caixa mandou: formas conhecidas, valores inteiros e soma igual ao `devido`.
+  function lerPagamentos(corpo, devido, nomeDevido) {
+    const pagamentos = (Array.isArray(corpo.pagamentos) ? corpo.pagamentos : [])
+      .map((x) => ({ forma: x?.forma, valor: Number(x?.valor_centavos) }))
+      .filter((x) => x.valor !== 0);
+    if (!pagamentos.length) throw new ErroHttp(400, 'Informe como o cliente pagou.');
+    for (const x of pagamentos) {
+      if (!FORMAS.includes(x.forma) || !Number.isSafeInteger(x.valor) || x.valor < 0) {
+        throw new ErroHttp(400, 'Pagamento inválido.');
+      }
+    }
+    const soma = pagamentos.reduce((s, x) => s + x.valor, 0);
+    if (soma !== devido) {
+      throw new ErroHttp(400, `A soma dos pagamentos (${reais(soma)}) não bate com ${nomeDevido} (${reais(devido)}).`);
+    }
+    // Um número gigante gravado aqui não volta mais do banco e quebraria o fechamento de vez.
+    const troco = Number(corpo.troco_centavos) || 0;
+    if (!Number.isInteger(troco) || troco < 0 || troco > TROCO_MAXIMO) {
+      throw new ErroHttp(400, 'Troco inválido. Confira quanto o cliente entregou em dinheiro.');
+    }
+    if (troco > 0 && !pagamentos.some((x) => x.forma === 'dinheiro')) {
+      throw new ErroHttp(400, 'Só existe troco quando parte do pagamento é em dinheiro.');
+    }
+    return { pagamentos, troco };
+  }
+
+  const faltaPagar = (p) => p.pagamentos.filter((x) => x.forma === 'depois').reduce((s, x) => s + x.valor_centavos, 0);
+
   function pagar(usuario, id, corpo = {}) {
     expirarVencidos();
     transacao(db, () => {
@@ -274,27 +303,7 @@ export function criarVendas(db, aoMudar = () => {}) {
       if (p.status !== 'aguardando') throw new ErroHttp(409, `Esse pedido está ${ROTULO[p.status]}.`);
       if (!p.itens.length) throw new ErroHttp(409, 'Esse pedido não tem móveis.');
 
-      const pagamentos = (Array.isArray(corpo.pagamentos) ? corpo.pagamentos : [])
-        .map((x) => ({ forma: x?.forma, valor: Number(x?.valor_centavos) }))
-        .filter((x) => x.valor !== 0);
-      if (!pagamentos.length) throw new ErroHttp(400, 'Informe como o cliente pagou.');
-      for (const x of pagamentos) {
-        if (!FORMAS.includes(x.forma) || !Number.isSafeInteger(x.valor) || x.valor < 0) {
-          throw new ErroHttp(400, 'Pagamento inválido.');
-        }
-      }
-      const soma = pagamentos.reduce((s, x) => s + x.valor, 0);
-      if (soma !== p.total_centavos) {
-        throw new ErroHttp(400, `A soma dos pagamentos (${reais(soma)}) não bate com o total (${reais(p.total_centavos)}).`);
-      }
-      // Um número gigante gravado aqui não volta mais do banco e quebraria o fechamento de vez.
-      const troco = Number(corpo.troco_centavos) || 0;
-      if (!Number.isInteger(troco) || troco < 0 || troco > TROCO_MAXIMO) {
-        throw new ErroHttp(400, 'Troco inválido. Confira quanto o cliente entregou em dinheiro.');
-      }
-      if (troco > 0 && !pagamentos.some((x) => x.forma === 'dinheiro')) {
-        throw new ErroHttp(400, 'Só existe troco quando parte do pagamento é em dinheiro.');
-      }
+      const { pagamentos, troco } = lerPagamentos(corpo, p.total_centavos, 'o total');
 
       const agora = Date.now();
       const inserir = db.prepare('INSERT INTO pagamentos (pedido_id, forma, valor_centavos, caixa_id, criado_em) VALUES (?, ?, ?, ?, ?)');
@@ -307,6 +316,29 @@ export function criarVendas(db, aoMudar = () => {}) {
       db.prepare(`UPDATE pedidos SET status = 'pago', pago_em = ?, caixa_id = ?, troco_centavos = ?, expira_em = NULL WHERE id = ?`)
         .run(agora, usuario.id, troco, p.id);
       registrar(usuario.id, 'pagou', { pedido: p.id, pagamentos, troco });
+    });
+    aoMudar();
+    return pedido(id);
+  }
+
+  // Cliente que ficou de "pagar depois" voltou ao caixa. O que ele paga agora entra no fechamento
+  // de quem recebeu, na hora em que recebeu; se ainda não pagou tudo, o resto volta como "depois".
+  function receberDepois(usuario, id, corpo = {}) {
+    transacao(db, () => {
+      const p = exigirPedido(id);
+      if (p.status !== 'pago') throw new ErroHttp(409, `Esse pedido está ${ROTULO[p.status]}.`);
+      const falta = faltaPagar(p);
+      if (!falta) throw new ErroHttp(409, 'Esse pedido não tem nada para pagar depois.');
+      const { pagamentos, troco } = lerPagamentos(corpo, falta, 'o que falta pagar');
+      const recebido = pagamentos.filter((x) => x.forma !== 'depois').reduce((s, x) => s + x.valor, 0);
+      if (!recebido) throw new ErroHttp(400, 'Informe quanto o cliente pagou agora.');
+
+      const agora = Date.now();
+      db.prepare(`DELETE FROM pagamentos WHERE pedido_id = ? AND forma = 'depois'`).run(p.id);
+      const inserir = db.prepare('INSERT INTO pagamentos (pedido_id, forma, valor_centavos, caixa_id, criado_em) VALUES (?, ?, ?, ?, ?)');
+      for (const x of pagamentos) inserir.run(p.id, x.forma, x.valor, usuario.id, agora);
+      db.prepare('UPDATE pedidos SET troco_centavos = troco_centavos + ? WHERE id = ?').run(troco, p.id);
+      registrar(usuario.id, 'recebeu_depois', { pedido: p.id, pagamentos, troco });
     });
     aoMudar();
     return pedido(id);
@@ -345,6 +377,9 @@ export function criarVendas(db, aoMudar = () => {}) {
       onde.push('p.vendedor_id = ?');
       args.push(Number(filtro.vendedor_id));
     }
+    if (Number(filtro.falta_pagar)) {
+      onde.push(`EXISTS (SELECT 1 FROM pagamentos pg WHERE pg.pedido_id = p.id AND pg.forma = 'depois')`);
+    }
     if (filtro.entregue !== undefined && filtro.entregue !== '') {
       onde.push('p.entregue = ?');
       args.push(Number(filtro.entregue) ? 1 : 0);
@@ -367,7 +402,9 @@ export function criarVendas(db, aoMudar = () => {}) {
       SELECT p.id, p.status, p.cliente_nome, p.telefone, p.bairro, ci.nome AS cidade_nome, v.nome AS vendedor_nome,
              p.criado_em, p.finalizado_em, p.expira_em, p.pago_em, p.entregue,
              (SELECT COUNT(*) FROM itens i WHERE i.pedido_id = p.id) AS qtd_itens,
-             (SELECT COALESCE(SUM(i.preco_centavos), 0) FROM itens i WHERE i.pedido_id = p.id) AS total_centavos
+             (SELECT COALESCE(SUM(i.preco_centavos), 0) FROM itens i WHERE i.pedido_id = p.id) AS total_centavos,
+             (SELECT COALESCE(SUM(pg.valor_centavos), 0) FROM pagamentos pg
+              WHERE pg.pedido_id = p.id AND pg.forma = 'depois') AS falta_pagar_centavos
       FROM pedidos p
       JOIN usuarios v ON v.id = p.vendedor_id
       LEFT JOIN cidades ci ON ci.id = p.cidade_id
@@ -378,6 +415,6 @@ export function criarVendas(db, aoMudar = () => {}) {
 
   return {
     pedido, exigirPedido, podeVer, expirarVencidos, rascunho, reservar, removerItem, finalizar,
-    atualizarCliente, cancelar, descartar, reativar, pagar, marcarEntrega, adicionarComprovante, listarPedidos,
+    atualizarCliente, cancelar, descartar, reativar, pagar, receberDepois, marcarEntrega, adicionarComprovante, listarPedidos,
   };
 }

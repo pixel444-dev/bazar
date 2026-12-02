@@ -46,6 +46,17 @@ test('cupom cabe em 32 colunas e sai sem acentos', () => {
   assert.ok(!tudo.includes('?'));
 });
 
+test('pagar depois sai em destaque com o valor que falta', () => {
+  const p = { ...pedido, troco_centavos: 0, pagamentos: [{ forma: 'pix', valor_centavos: 35000 }, { forma: 'depois', valor_centavos: 100000 }] };
+  const linhas = linhasImpressas(montarCupom(p, config));
+  for (const l of linhas) assert.ok(l.length <= COLUNAS, `linha passou de ${COLUNAS} colunas: "${l}"`);
+  const tudo = linhas.join('\n');
+  assert.match(tudo, /^Pix +R\$ 350,00$/m);
+  assert.match(tudo, /^FALTA PAGAR +R\$ 1\.000,00$/m);
+  assert.ok(!/^Pagar depois/m.test(tudo), 'o valor só aparece na linha em destaque');
+  assert.match(tudo, /Movel separado no seu nome/);
+});
+
 test('número do pedido sai em letra grande e centralizado', () => {
   const texto = montarCupom(pedido, config).toString('latin1');
   assert.ok(texto.includes('\x1d!\x11Pedido #47\n\x1d!\x00'), 'Pedido #47 em letra dupla');
