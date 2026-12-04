@@ -15,8 +15,11 @@ O que ele resolve:
   na viagem (ou em *Marcar a cidade toda*) e depois em *Imprimir romaneio de N clientes*. Na própria tela
   do romaneio também dá para tirar ou pôr clientes. Só os marcados saem no papel, e a lista do caminhão
   conta só eles. Em *Entregas*, a caixinha da esquerda continua sendo a de **entregue**.
-- **Ficha para pregar no móvel**: meia folha A4 por móvel (duas por folha, é só recortar), com número do
-  pedido e da etiqueta, nome, telefone, endereço e se tem algo a cobrar na entrega. Sai pelo botão
+- **Ficha para pregar no móvel**: meia folha A4 por móvel (duas por folha, é só recortar), com o número
+  da etiqueta bem grande, nome, telefone e endereço. O número do pedido sai pequeno, na faixa de aviso,
+  para ninguém confundir e colar no móvel errado. Os avisos têm cor: **vermelho** = não pago (ou a cobrar
+  na entrega), **azul** = cliente com mais de um móvel (com o nome e o código dos outros), **preto** =
+  venda única. Imprima em cores. Sai pelo botão
   *Imprimir ficha para o móvel* no caixa (pedido pago) ou pelo botão *Ficha* em *Admin → Entregas*.
 
 ## Como ligar

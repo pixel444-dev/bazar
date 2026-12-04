@@ -7,7 +7,10 @@
   <link rel="icon" href="/icone.svg">
   <style>
     /* Folha A4 em pé dividida em duas fichas (meia A4 cada), com linha de corte no meio.
-       Uma ficha por móvel: cada móvel do pedido leva a sua, pregada nele. */
+       Uma ficha por móvel: cada móvel do pedido leva a sua, pregada nele.
+       O único número grande é o da etiqueta do móvel. O número do pedido e os códigos dos outros
+       móveis saem só em letra pequena, na faixa de aviso: com o pedido grande no topo, a pessoa confundia
+       os dois e colava a ficha no móvel errado. */
     @page { size: A4; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; }
@@ -18,30 +21,42 @@
     .ficha + .ficha::before { content: '✂ corte aqui'; position: absolute; top: 0.5mm; left: 12mm; font-size: 7pt; line-height: 4mm; }
     .vazia { visibility: hidden; }
 
-    .topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; border-bottom: 2.5px solid #000; padding-bottom: 2mm; }
-    .evento { font-size: 10pt; font-weight: 700; }
-    .titulo { font-size: 9pt; text-transform: uppercase; letter-spacing: .08em; }
-    .treino { font-size: 10pt; font-weight: 900; margin-top: 1mm; }
-    .pedido { text-align: right; line-height: 1; }
-    .pedido small { display: block; font-size: 9pt; font-weight: 700; }
-    .pedido b { font-size: 34pt; font-weight: 900; }
+    .ficha > * { flex-shrink: 0; }
+    .topo { display: flex; justify-content: space-between; align-items: baseline; gap: 6mm; font-size: 9pt; }
+    .evento { font-weight: 700; }
+    .treino { font-weight: 900; }
 
-    .movel { display: flex; align-items: center; gap: 5mm; margin: 3mm 0; }
-    .etiqueta { border: 3px solid #000; border-radius: 3mm; padding: 1mm 4mm; font-size: 30pt; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
-    .movel .nome { font-size: 17pt; font-weight: 700; line-height: 1.15; }
-    .movel .desc { font-size: 11pt; }
-    .movel .conta { font-size: 10pt; margin-top: 1mm; }
+    .movel { display: flex; align-items: center; gap: 5mm; margin: 1.5mm 0 2.5mm; padding-bottom: 2.5mm; border-bottom: 2.5px solid #000; }
+    .etiqueta { border: 4px solid #000; border-radius: 3mm; padding: 1mm 5mm; text-align: center; }
+    .etiqueta small { display: block; font-size: 8pt; font-weight: 700; white-space: nowrap; }
+    .etiqueta b { display: block; font-size: 54pt; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+    .movel .nome { font-size: 19pt; font-weight: 700; line-height: 1.15; }
+    .movel .desc { font-size: 12pt; overflow-wrap: anywhere; }
 
     .cliente { font-size: 24pt; font-weight: 900; line-height: 1.15; overflow-wrap: anywhere; }
     .telefone { font-size: 19pt; font-weight: 700; margin-top: 1mm; }
     .endereco { font-size: 16pt; line-height: 1.3; margin-top: 2mm; overflow-wrap: anywhere; }
     .endereco .bairro { font-weight: 900; }
-    .obs { font-size: 11pt; font-style: italic; margin-top: 1.5mm; overflow-wrap: anywhere; }
+    /* Se faltar espaço, quem encolhe é a observação: os avisos nunca podem ser cortados. */
+    .obs { flex-shrink: 1; min-height: 0; overflow: hidden; font-size: 11pt; font-style: italic; margin-top: 1.5mm; overflow-wrap: anywhere; }
 
-    .pagamento { margin-top: auto; padding: 2mm 4mm; border: 3px solid #000; font-size: 14pt; font-weight: 900; display: flex; justify-content: space-between; align-items: baseline; gap: 4mm; }
-    .pagamento small { font-size: 9pt; font-weight: 600; }
-    .pagamento.pago { border-width: 1.5px; font-size: 12pt; }
-    .outros { font-size: 9.5pt; margin-top: 2mm; }
+    /* Endereço e observação compridos: letra menor para caber tudo na meia folha. */
+    .apertada .cliente { font-size: 17pt; }
+    .apertada .telefone { font-size: 15pt; margin-top: 0; }
+    .apertada .endereco { font-size: 12pt; line-height: 1.2; margin-top: 1mm; }
+    .apertada .obs { font-size: 9pt; line-height: 1.1; margin-top: 1mm; }
+
+    /* Avisos: vermelho = não pago · azul = cliente com mais de um móvel · preto = venda única.
+       print-color-adjust faz o navegador imprimir o fundo colorido sem precisar marcar "Gráficos de plano de fundo". */
+    .avisos { margin-top: auto; padding-top: 2mm; display: grid; gap: 1.5mm; }
+    .aviso { padding: 1.8mm 4mm; border: 2px solid #000; font-size: 14pt; font-weight: 900; display: flex; justify-content: space-between; align-items: baseline; gap: 4mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .aviso small { font-size: 10pt; font-weight: 600; }
+    .aviso.vermelho { background: #c80000; border-color: #c80000; color: #fff; }
+    .aviso.azul { background: #0a4bc2; border-color: #0a4bc2; color: #fff; }
+    .aviso.azul span { white-space: nowrap; }
+    .apertada .aviso.azul small { font-size: 8pt; line-height: 1.1; }
+    .aviso.preto { background: #000; color: #fff; }
+    .aviso.pago { border-width: 1.5px; font-size: 12pt; }
     .rodape { display: flex; justify-content: space-between; gap: 6mm; font-size: 9pt; margin-top: 2.5mm; }
     .assinatura { flex: 1; text-align: right; }
 
@@ -58,7 +73,7 @@
   <div class="barra">
     <button onclick="window.print()">Imprimir</button>
     <span id="resumo">Carregando…</span>
-    <span>Use a impressora de folha A4 (não a térmica do cupom). Recorte na linha do meio.</span>
+    <span>Use a impressora de folha A4 (não a térmica do cupom). Imprima em cores e recorte na linha do meio.</span>
   </div>
   <div id="fichas"></div>
   <script type="module">
@@ -75,32 +90,28 @@
     const naEntrega = aReceberNaEntrega(p);
     const depois = faltaPagar(p);
     const pagamento = depois
-      ? `<div class="pagamento"><span>⚠ AINDA NÃO PAGOU · confirme no caixa antes de entregar</span><span>${reais(depois)}</span></div>`
+      ? `<div class="aviso vermelho"><span>⚠ NÃO PAGO <small>confirme no caixa antes de entregar</small></span><span>${reais(depois)}</span></div>`
       : naEntrega
-        ? `<div class="pagamento"><span>⚠ COBRAR NA ENTREGA <small>(o pedido todo, não por móvel)</small></span><span>${reais(naEntrega)}</span></div>`
+        ? `<div class="aviso vermelho"><span>⚠ COBRAR NA ENTREGA <small>${p.itens.length > 1 ? 'valor do pedido todo, não por móvel' : ''}</small></span><span>${reais(naEntrega)}</span></div>`
         : p.status === 'pago'
-          ? '<div class="pagamento pago"><span>✓ PAGO · nada a cobrar na entrega</span></div>'
-          : '<div class="pagamento"><span>⚠ PEDIDO NÃO PAGO</span></div>';
+          ? '<div class="aviso pago"><span>✓ PAGO · nada a cobrar na entrega</span></div>'
+          : '<div class="aviso vermelho"><span>⚠ NÃO PAGO</span></div>';
 
     const total = p.itens.length;
-    const ficha = (item, n) => {
+    const ficha = (item) => {
       const outros = p.itens.filter((i) => i !== item);
       return `
       <div class="ficha">
         <div class="topo">
-          <div>
-            <div class="evento">${esc(config.nome_evento)}</div>
-            <div class="titulo">Ficha de entrega</div>
-            ${config.treinamento ? '<div class="treino">*** TREINO · SEM VALOR ***</div>' : ''}
-          </div>
-          <div class="pedido"><small>PEDIDO</small><b>#${p.id}</b></div>
+          <span class="evento">${esc(config.nome_evento)}</span>
+          ${config.treinamento ? '<span class="treino">*** TREINO · SEM VALOR ***</span>' : ''}
+          <span>Ficha de entrega</span>
         </div>
         <div class="movel">
-          <div class="etiqueta">${codigo(item.codigo)}</div>
+          <div class="etiqueta"><small>COLE NO MÓVEL Nº</small><b>${codigo(item.codigo)}</b></div>
           <div>
             <div class="nome">${esc(item.tipo_nome ?? 'Sem tipo')}</div>
             ${item.descricao ? `<div class="desc">${esc(item.descricao)}</div>` : ''}
-            <div class="conta">${total > 1 ? `<b>Móvel ${n} de ${total}</b> deste pedido` : 'Único móvel deste pedido'}</div>
           </div>
         </div>
         <div class="cliente">${esc(p.cliente_nome)}</div>
@@ -110,8 +121,12 @@
           <span class="bairro">${esc(p.bairro)}</span> · ${esc(p.cidade_nome ?? '')}
         </div>
         ${p.observacao ? `<div class="obs">Obs.: ${esc(p.observacao)}</div>` : ''}
-        ${pagamento}
-        ${outros.length ? `<div class="outros">Vai junto: ${outros.map((i) => `<b>${codigo(i.codigo)}</b> ${esc(i.tipo_nome ?? 'Sem tipo')}`).join(' · ')}</div>` : ''}
+        <div class="avisos">
+          ${total > 1
+            ? `<div class="aviso azul"><span>CLIENTE COM ${total} MÓVEIS <small>Pedido #${p.id}</small></span><small>Vai junto: ${outros.map((i) => `${esc(i.tipo_nome ?? 'Sem tipo')}&nbsp;(${codigo(i.codigo)})`).join(', ')}</small></div>`
+            : `<div class="aviso preto"><span>VENDA ÚNICA <small>Pedido #${p.id}</small></span></div>`}
+          ${pagamento}
+        </div>
         <div class="rodape">
           <span>Vendedor: ${esc(p.vendedor_nome)} · ${dataHora(p.pago_em ?? p.finalizado_em)}</span>
           <span class="assinatura">Recebido por: ______________________</span>
@@ -120,12 +135,16 @@
     };
 
     // Duas fichas por folha; com número ímpar de móveis, a metade de baixo da última folha fica em branco.
-    const fichas = p.itens.map((item, i) => ficha(item, i + 1));
+    const fichas = p.itens.map(ficha);
     const folhas = [];
     for (let i = 0; i < fichas.length; i += 2) {
       folhas.push(`<div class="folha">${fichas[i]}${fichas[i + 1] ?? '<div class="ficha vazia"></div>'}</div>`);
     }
     document.getElementById('fichas').innerHTML = folhas.join('');
+    const naoCabe = (el) => el && el.scrollHeight > el.clientHeight + 1;
+    for (const el of document.querySelectorAll('.ficha')) {
+      if (naoCabe(el) || naoCabe(el.querySelector('.obs'))) el.classList.add('apertada');
+    }
     document.getElementById('resumo').textContent =
       `Pedido #${p.id}: ${total} ${total === 1 ? 'ficha' : 'fichas'} (uma por móvel) em ${folhas.length} ${folhas.length === 1 ? 'folha' : 'folhas'} A4.`;
     document.title = `Ficha do pedido #${p.id}`;
