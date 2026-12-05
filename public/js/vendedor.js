@@ -346,7 +346,8 @@ let chamadosNaTela = '';
 let repetirToque = null;
 
 async function carregarChamados() {
-  const lista = await api('GET', '/api/chamados');
+  // O admin também recebe aqui os chamados que ele mesmo fez no caixa: esses não são para ele.
+  const lista = (await api('GET', '/api/chamados')).filter((c) => c.vendedor_id === usuario.id && !c.respondido_em);
   const chave = lista.map((c) => c.id).join(',');
   if (chave === chamadosNaTela) return;
   const novo = lista.some((c) => !chamadosNaTela.split(',').includes(String(c.id)));
