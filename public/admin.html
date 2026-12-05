@@ -53,7 +53,7 @@
           </form>
           <div class="cartao">
             <h2>Conferir o galpão</h2>
-            <p class="dica">Pelo celular: digite o número de cada etiqueta que achar. No fim aparece o que está cadastrado e ninguém achou, e o que foi achado sem cadastro.</p>
+            <p class="dica">Pelo celular: digite o número de cada etiqueta que achar. Só entra o que ainda está à venda. No fim, o que ninguém achou sai da venda e da previsão.</p>
             <a class="botao primario largo" href="/conferencia.html" style="margin-top:10px">Abrir conferência</a>
           </div>
           <form id="form-imprimir-etiquetas" class="cartao" autocomplete="off">
@@ -69,7 +69,7 @@
 
         <form id="form-lote" class="cartao" autocomplete="off">
           <h2>Cadastro em lote</h2>
-          <p class="dica">Aplica o mesmo tipo e preço a uma faixa de números. Móveis reservados ou vendidos são ignorados.</p>
+          <p class="dica">Aplica o mesmo tipo e preço a uma faixa de números. Móveis reservados, vendidos ou não achados são ignorados.</p>
           <div class="duas-colunas">
             <label>Do número<input name="de" type="number" min="1" required></label>
             <label>Até o número<input name="ate" type="number" min="1" required></label>
@@ -90,6 +90,7 @@
               <option value="disponivel">Disponível</option>
               <option value="reservado">Reservado</option>
               <option value="vendido">Vendido</option>
+              <option value="nao_achado">Não achado</option>
             </select>
             <select id="filtro-tipo" class="seletor-tipo-filtro" aria-label="Filtrar por tipo" style="width:auto;margin:0"></select>
           </div>

@@ -58,12 +58,13 @@ CREATE TABLE IF NOT EXISTS pedidos (
 );
 
 -- Cada móvel aponta para o pedido que o está segurando (reservado) ou que o comprou (vendido).
+-- nao_achado: estava à venda, mas ninguém achou na conferência do galpão. Guarda tipo e preço.
 CREATE TABLE IF NOT EXISTS moveis (
   codigo INTEGER PRIMARY KEY,
   tipo_id INTEGER REFERENCES tipos(id),
   descricao TEXT NOT NULL DEFAULT '',
   preco_centavos INTEGER,
-  status TEXT NOT NULL DEFAULT 'sem_cadastro' CHECK (status IN ('sem_cadastro', 'disponivel', 'reservado', 'vendido')),
+  status TEXT NOT NULL DEFAULT 'sem_cadastro' CHECK (status IN ('sem_cadastro', 'disponivel', 'reservado', 'vendido', 'nao_achado')),
   pedido_id INTEGER REFERENCES pedidos(id),
   atualizado_em INTEGER NOT NULL,
   -- Conferência do galpão: quando alguém achou esta etiqueta num móvel (null = ainda não achou).
@@ -208,6 +209,8 @@ function migrar(db) {
       DROP TABLE carrada_pedidos;`));
   }
 
+  aceitarNaoAchado(db);
+
   const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pagamentos'").get();
   if (sql.includes("'depois'")) return;
   transacao(db, () => {
@@ -219,6 +222,27 @@ function migrar(db) {
              ALTER TABLE pagamentos_novo RENAME TO pagamentos;
              CREATE INDEX IF NOT EXISTS idx_pagamentos_pedido ON pagamentos(pedido_id);`);
   });
+}
+
+// Bancos criados antes da situação "não achado": recria a tabela de móveis com a regra nova.
+// Itens e carradas apontam para ela, então as chaves estrangeiras ficam desligadas durante a troca
+// (o SQLite só deixa mudar isso fora de uma transação).
+function aceitarNaoAchado(db) {
+  const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'moveis'").get();
+  if (sql.includes("'nao_achado'")) return;
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    transacao(db, () => {
+      db.exec(sql.replace(/CREATE TABLE "?moveis"?/, 'CREATE TABLE moveis_novo')
+        .replace(/status IN \([^)]*\)/, "status IN ('sem_cadastro', 'disponivel', 'reservado', 'vendido', 'nao_achado')"));
+      db.exec(`INSERT INTO moveis_novo SELECT * FROM moveis;
+               DROP TABLE moveis;
+               ALTER TABLE moveis_novo RENAME TO moveis;
+               CREATE INDEX IF NOT EXISTS idx_moveis_pedido ON moveis(pedido_id);`);
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
 }
 
 export function popular(db) {

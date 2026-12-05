@@ -11,7 +11,7 @@ export function estoquePorTipo(db) {
            COALESCE(SUM(m.status = 'vendido'), 0) AS vendidos,
            COALESCE(SUM(m.preco_centavos), 0) AS valor_total,
            COALESCE(SUM(CASE WHEN m.status = 'vendido' THEN m.preco_centavos END), 0) AS valor_vendido
-    FROM tipos t JOIN moveis m ON m.tipo_id = t.id
+    FROM tipos t JOIN moveis m ON m.tipo_id = t.id AND m.status <> 'nao_achado'
     GROUP BY t.id`).all().sort(porNome);
 }
 
@@ -46,7 +46,7 @@ export function resumo(db, { dia } = {}) {
   const filtroPg = faixa ? 'AND pg.criado_em >= ? AND pg.criado_em < ?' : '';
   const filtroPedido = faixa ? 'AND p.pago_em >= ? AND p.pago_em < ?' : '';
   const args = faixa ?? [];
-  const moveis = { sem_cadastro: 0, disponivel: 0, reservado: 0, vendido: 0 };
+  const moveis = { sem_cadastro: 0, disponivel: 0, reservado: 0, vendido: 0, nao_achado: 0 };
   for (const r of db.prepare('SELECT status, COUNT(*) AS n FROM moveis GROUP BY status').all()) moveis[r.status] = r.n;
 
   const pedidos = { aguardando: 0, pago: 0, cancelado: 0, expirado: 0 };
@@ -123,7 +123,7 @@ export function resumo(db, { dia } = {}) {
     WHERE pg.forma = 'depois' ${filtroPg}`).get(...args);
 
   // Quanto entra se tudo o que tem preço for vendido: o que já foi pago mais o preço de quem ainda está no galpão.
-  // Etiquetas sem cadastro ficam de fora, porque ainda não têm preço.
+  // Ficam de fora as etiquetas sem cadastro (ainda não têm preço) e os não achados na conferência.
   const precos = { disponivel: 0, reservado: 0 };
   for (const r of db.prepare(`
     SELECT status, SUM(preco_centavos) AS total FROM moveis WHERE status IN ('disponivel', 'reservado') GROUP BY status`).all()) {
@@ -137,6 +137,7 @@ export function resumo(db, { dia } = {}) {
     disponivel: precos.disponivel,
     total: vendidoGeral + precos.reservado + precos.disponivel,
     sem_preco: moveis.sem_cadastro,
+    nao_achados: moveis.nao_achado,
   };
 
   if (faixa) {
@@ -204,6 +205,7 @@ export function relatorioFinal(db, vendas) {
     resumo: resumo(db),
     pedidos: pagos.map(({ id }) => vendas.pedido(id)),
     nao_vendidos: db.prepare(`${SQL_MOVEL} WHERE m.status IN ('disponivel', 'reservado') ORDER BY t.nome COLLATE NOCASE, m.codigo`).all(),
+    nao_achados: db.prepare(`SELECT codigo FROM moveis WHERE status = 'nao_achado' ORDER BY codigo`).all().map((r) => r.codigo),
     sem_cadastro: db.prepare(`SELECT codigo FROM moveis WHERE status = 'sem_cadastro' ORDER BY codigo`).all().map((r) => r.codigo),
   };
 }

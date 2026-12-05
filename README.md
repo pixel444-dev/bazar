@@ -89,13 +89,17 @@ navegador do caixa.
    etiqueta que achar: aparece o tipo e o preço cadastrados para você conferir (*Corrigir* se estiver
    errado). Se a etiqueta estiver sem cadastro, você cadastra ali mesmo. Se o número já tinha sido
    achado, o celular avisa (pode ser dois móveis com o mesmo número). Móvel sem etiqueta: *Achei um móvel
-   sem etiqueta* cria um número novo para escrever numa etiqueta. No fim, a lista **Faltam achar** mostra
-   o que está cadastrado e ninguém achou: toque em *Não existe* em cada um, ou em *Terminei* para tirar
-   todos do cadastro de uma vez (reservados e vendidos nunca saem). Dá para conferir com vários celulares
-   ao mesmo tempo; *Recomeçar do zero* zera só os achados, não os cadastros.
+   sem etiqueta* cria um número novo para escrever numa etiqueta. Só entra na conta o que está **à venda**:
+   vendidos e reservados não precisam ser conferidos. No fim, a lista **Faltam achar** mostra o que ninguém
+   achou: toque em *Não achei* em cada um, ou em *Terminei* para marcar todos de uma vez. O móvel **não
+   achado** sai da venda e da previsão do painel, mas guarda tipo e preço: se aparecer, digite o número
+   na conferência (ou toque em *Achei*) e ele volta a ficar à venda. Dá para conferir com vários celulares
+   ao mesmo tempo, e também no meio do bazar. Para conferir outra vez, use *Recomeçar do zero*: zera só os
+   achados, não os cadastros.
 5. Em *Configurações*, informe a pasta do pendrive para backup (ex.: `E:\backup-bazar`).
 6. No *Painel*, a **Previsão de faturamento** mostra quanto entra se todos os móveis cadastrados forem
-   vendidos pelo preço da etiqueta (e quanto disso já foi vendido). Etiquetas sem cadastro ainda não entram na conta.
+   vendidos pelo preço da etiqueta (e quanto disso já foi vendido). Etiquetas sem cadastro e móveis não achados
+   na conferência não entram na conta.
 
 ## No dia
 

@@ -102,6 +102,7 @@ export function criarVendas(db, aoMudar = () => {}) {
     if (m.status === 'sem_cadastro') return `O ${cod} ainda não tem tipo e preço cadastrados. Chame o responsável.`;
     if (m.status === 'reservado') return `O ${cod} já está reservado por ${m.vendedor_nome} (pedido #${m.pedido_id}).`;
     if (m.status === 'vendido') return `O ${cod} já foi vendido (pedido #${m.pedido_id}).`;
+    if (m.status === 'nao_achado') return `O ${cod} foi marcado como não achado na conferência. Chame o responsável para liberar.`;
     return `O ${cod} não está disponível.`;
   }
 
@@ -289,7 +290,7 @@ export function criarVendas(db, aoMudar = () => {}) {
         }
       }
       if (perdidos.length === p.itens.length) {
-        throw new ErroHttp(409, 'Todos os móveis desse pedido já foram vendidos ou reservados para outra pessoa.');
+        throw new ErroHttp(409, 'Nenhum móvel desse pedido está mais disponível: foram vendidos, reservados para outra pessoa ou não achados na conferência.');
       }
       db.prepare(`UPDATE pedidos SET status = 'aguardando', expira_em = ? WHERE id = ?`).run(prazo(), p.id);
       registrar(usuario.id, 'reativou', { pedido: p.id, perdidos });

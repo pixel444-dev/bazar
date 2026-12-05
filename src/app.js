@@ -287,8 +287,8 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   // Administração: conferência do galpão pelo celular
   rota('POST', '/api/admin/conferencia/moveis/:codigo', ADMIN, ({ params }) => catalogo.conferir(params.codigo));
   rota('DELETE', '/api/admin/conferencia/moveis/:codigo', ADMIN, ({ params }) => catalogo.desconferir(params.codigo));
-  rota('POST', '/api/admin/conferencia/moveis/:codigo/tirar', ADMIN, ({ params }) => catalogo.tirarDoCadastro(params.codigo));
-  rota('POST', '/api/admin/conferencia/tirar-nao-achados', ADMIN, () => catalogo.tirarNaoAchados());
+  rota('POST', '/api/admin/conferencia/moveis/:codigo/nao-achado', ADMIN, ({ params }) => catalogo.marcarNaoAchado(params.codigo));
+  rota('POST', '/api/admin/conferencia/terminar', ADMIN, () => catalogo.terminarConferencia());
   rota('POST', '/api/admin/conferencia/recomecar', ADMIN, () => catalogo.recomecarConferencia());
 
   // Administração: cadastros

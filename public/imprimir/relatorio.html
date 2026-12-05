@@ -130,7 +130,7 @@
       document.getElementById('pagina').textContent = `${e.message} Recarregue a página para tentar de novo.`;
       throw e;
     }
-    const { resumo: r, pedidos, nao_vendidos: sobras, sem_cadastro: semCadastro } = final;
+    const { resumo: r, pedidos, nao_vendidos: sobras, sem_cadastro: semCadastro, nao_achados: naoAchados } = final;
 
     const FORMAS = ['dinheiro', 'pix', 'cartao', 'entrega', 'depois'];
     const NOME_CURTO = { ...ROTULO_FORMA, entrega: 'Na entrega', depois: 'Pagar depois' };
@@ -321,6 +321,8 @@
         </table>
         ${semCadastro.length ? `<div class="sem-cadastro"><strong>${plural(semCadastro.length, 'etiqueta sem cadastro', 'etiquetas sem cadastro')}</strong>
           (sem tipo e preço, fora das contas acima): ${faixas(semCadastro)}</div>` : ''}
+        ${naoAchados.length ? `<div class="sem-cadastro"><strong>${plural(naoAchados.length, 'móvel não achado', 'móveis não achados')} na conferência</strong>
+          (fora das contas acima): ${faixas(naoAchados)}</div>` : ''}
       </section>
 
       <div class="assinaturas">

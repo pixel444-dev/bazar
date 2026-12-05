@@ -77,7 +77,8 @@ async function carregarPainel() {
       </div>
       <div class="barra-progresso" role="progressbar" aria-valuenow="${atingido}" aria-valuemin="0" aria-valuemax="100"><span style="width:${atingido}%"></span></div>
       <p class="suave">${atingido}% da previsão já foi vendido.
-        ${pv.sem_preco ? `<strong>${pv.sem_preco} etiqueta${pv.sem_preco > 1 ? 's' : ''} sem cadastro</strong> ainda não ${pv.sem_preco > 1 ? 'entram' : 'entra'} na conta.` : ''}</p>
+        ${pv.sem_preco ? `<strong>${pv.sem_preco} etiqueta${pv.sem_preco > 1 ? 's' : ''} sem cadastro</strong> ainda não ${pv.sem_preco > 1 ? 'entram' : 'entra'} na conta.` : ''}
+        ${pv.nao_achados ? `<strong>${pv.nao_achados} não achado${pv.nao_achados > 1 ? 's' : ''}</strong> na conferência ${pv.nao_achados > 1 ? 'ficaram' : 'ficou'} de fora.` : ''}</p>
     </div>
     <div class="cartao">
       <h2>Vendas ${r.dia ? `de ${nomeDia(r.dia)}` : 'de todos os dias'}</h2>
@@ -101,6 +102,7 @@ async function carregarPainel() {
       <div class="estatistica"><small>Reservados agora</small><strong>${m.reservado}</strong></div>
       <div class="estatistica"><small>Vendidos</small><strong>${m.vendido}</strong></div>
       <div class="estatistica"><small>Sem cadastro</small><strong>${m.sem_cadastro}</strong></div>
+      <div class="estatistica"><small>Não achados</small><strong>${m.nao_achado}</strong></div>
       <div class="estatistica"><small>Entregas pendentes</small><strong>${r.entregas.pendentes}</strong></div>
     </div>
     <div class="grade-cartoes">
@@ -156,7 +158,8 @@ async function abrirMovel(numero) {
     const travado = ['reservado', 'vendido'].includes(m.status);
     info.className = `mensagem ${travado ? 'alerta' : 'info'}`;
     info.innerHTML = `<span class="cod">${codigo(m.codigo)}</span> ${seloMovel(m.status)}
-      ${travado ? ' · tipo e preço não podem mudar agora' : ''}`;
+      ${travado ? ' · tipo e preço não podem mudar agora' : ''}
+      ${m.status === 'nao_achado' ? ' · se salvar, ele volta a ficar à venda' : ''}`;
     info.hidden = false;
     const campos = formRapido.elements;
     $('#rapido-campos').disabled = false;
@@ -238,7 +241,7 @@ $('#form-lote').addEventListener('submit', async (e) => {
   if (!confirm(`Aplicar ${tipo?.nome} por ${reais(preco)} do ${codigo(f.de.value)} ao ${codigo(f.ate.value)}?`)) return;
   try {
     const r = await api('POST', '/api/admin/moveis/lote', { de: Number(f.de.value), ate: Number(f.ate.value), tipo_id: Number(f.tipo_id.value), preco_centavos: preco });
-    aviso(`${r.atualizados} móveis atualizados.${r.pulados.length ? ` Ignorados (reservados/vendidos): ${r.pulados.map(codigo).join(', ')}.` : ''}${r.inexistentes ? ` ${r.inexistentes} números ainda não existem.` : ''}`, 'ok', 7000);
+    aviso(`${r.atualizados} móveis atualizados.${r.pulados.length ? ` Ignorados (reservados, vendidos ou não achados): ${r.pulados.map(codigo).join(', ')}.` : ''}${r.inexistentes ? ` ${r.inexistentes} números ainda não existem.` : ''}`, 'ok', 7000);
   } catch (erro) {
     aviso(erro.message, 'erro');
   }

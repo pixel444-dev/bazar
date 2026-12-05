@@ -75,7 +75,8 @@ export function criarCatalogo(db, aoMudar = () => {}) {
 
   function statusDepoisDoCadastro(statusAtual, tipoId, precoCentavos) {
     const completo = Boolean(tipoId && precoCentavos);
-    if (statusAtual === 'sem_cadastro' && completo) return 'disponivel';
+    // Salvar o cadastro de um não achado é dizer que ele existe: volta a ficar à venda.
+    if (['sem_cadastro', 'nao_achado'].includes(statusAtual) && completo) return 'disponivel';
     if (statusAtual === 'disponivel' && !completo) return 'sem_cadastro';
     return statusAtual;
   }
@@ -122,9 +123,9 @@ export function criarCatalogo(db, aoMudar = () => {}) {
   }
 
   // ---- Conferência do galpão ----
-  // Alguém anda pelo galpão digitando o número de cada etiqueta que acha num móvel. No fim, o
-  // que está cadastrado e ninguém achou é móvel que não existe (cadastrado a mais), e etiqueta
-  // achada sem cadastro é móvel que ficou faltando cadastrar.
+  // Alguém anda pelo galpão digitando o número de cada etiqueta que acha num móvel. No fim, o que
+  // está à venda e ninguém achou vira "não achado" (pode ter sido erro na hora de fazer as etiquetas),
+  // e etiqueta achada sem cadastro é móvel que ficou faltando cadastrar.
 
   function exigirMovel(codigoBruto) {
     const codigo = Number(codigoBruto);
@@ -135,13 +136,18 @@ export function criarCatalogo(db, aoMudar = () => {}) {
 
   // `ja_conferido_em`: a etiqueta já tinha sido achada antes (pode ser o mesmo móvel digitado
   // duas vezes, ou dois móveis com o mesmo número).
+  // `voltou`: estava como não achado e apareceu, então volta a ficar à venda.
   function conferir(codigoBruto) {
     const m = exigirMovel(codigoBruto);
+    const voltou = m.status === 'nao_achado';
+    if (voltou) {
+      db.prepare("UPDATE moveis SET status = 'disponivel', atualizado_em = ? WHERE codigo = ?").run(Date.now(), m.codigo);
+    }
     if (!m.conferido_em) {
       db.prepare('UPDATE moveis SET conferido_em = ? WHERE codigo = ?').run(Date.now(), m.codigo);
       aoMudar();
     }
-    return { movel: buscarMovel(db, m.codigo), ja_conferido_em: m.conferido_em };
+    return { movel: buscarMovel(db, m.codigo), ja_conferido_em: m.conferido_em, voltou };
   }
 
   function desconferir(codigoBruto) {
@@ -151,30 +157,30 @@ export function criarCatalogo(db, aoMudar = () => {}) {
     return buscarMovel(db, m.codigo);
   }
 
-  // O móvel não existe: a etiqueta volta a ficar sem cadastro e sai da previsão de faturamento.
-  function limparSeDisponivel(codigo) {
-    return db.prepare(`UPDATE moveis SET tipo_id = NULL, preco_centavos = NULL, descricao = '', status = 'sem_cadastro',
-                         atualizado_em = ? WHERE codigo = ? AND status = 'disponivel'`).run(Date.now(), codigo).changes;
+  // Saem da venda e da previsão de faturamento, mas guardam tipo e preço para o caso de aparecerem.
+  function marcarSeDisponivel(codigo) {
+    return db.prepare(`UPDATE moveis SET status = 'nao_achado', conferido_em = NULL, atualizado_em = ?
+                       WHERE codigo = ? AND status = 'disponivel'`).run(Date.now(), codigo).changes;
   }
 
-  function tirarDoCadastro(codigoBruto) {
+  function marcarNaoAchado(codigoBruto) {
     const m = exigirMovel(codigoBruto);
-    if (m.status !== 'disponivel') {
-      throw new ErroHttp(409, m.status === 'sem_cadastro'
-        ? `O ${codigoFmt(m.codigo)} já está sem cadastro.`
-        : `O ${codigoFmt(m.codigo)} está ${m.status} (pedido #${m.pedido_id}); não dá para tirar do cadastro.`);
+    if (marcarSeDisponivel(m.codigo) !== 1) {
+      throw new ErroHttp(409, {
+        sem_cadastro: `O ${codigoFmt(m.codigo)} está sem cadastro.`,
+        nao_achado: `O ${codigoFmt(m.codigo)} já está como não achado.`,
+      }[m.status] ?? `O ${codigoFmt(m.codigo)} está ${m.status} (pedido #${m.pedido_id}); não dá para marcar como não achado.`);
     }
-    limparSeDisponivel(m.codigo);
     aoMudar();
     return buscarMovel(db, m.codigo);
   }
 
-  // Fim da conferência: tira do cadastro todos os disponíveis que ninguém achou.
+  // Fim da conferência: todos os disponíveis que ninguém achou.
   // Reservados e vendidos ficam como estão (tem pedido em cima).
-  function tirarNaoAchados() {
+  function terminarConferencia() {
     const codigos = db.prepare(`SELECT codigo FROM moveis WHERE status = 'disponivel' AND conferido_em IS NULL ORDER BY codigo`)
       .all().map((r) => r.codigo);
-    transacao(db, () => codigos.forEach(limparSeDisponivel));
+    transacao(db, () => codigos.forEach(marcarSeDisponivel));
     aoMudar();
     return { codigos };
   }
@@ -292,7 +298,7 @@ export function criarCatalogo(db, aoMudar = () => {}) {
 
   return {
     listarMoveis, gerarEtiquetas, atualizarMovel, cadastrarLote,
-    conferir, desconferir, tirarDoCadastro, tirarNaoAchados, recomecarConferencia,
+    conferir, desconferir, marcarNaoAchado, terminarConferencia, recomecarConferencia,
     listarTipos, criarTipo: criarSimples('tipos', 'do tipo'), renomearTipo: renomearSimples('tipos', 'do tipo'), excluirTipo,
     listarCidades, criarCidade: criarSimples('cidades', 'da cidade'), renomearCidade: renomearSimples('cidades', 'da cidade'), excluirCidade,
     listarUsuarios, criarUsuario, atualizarUsuario,

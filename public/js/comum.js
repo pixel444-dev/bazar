@@ -7,7 +7,7 @@ export const ROTULO_STATUS = {
   cancelado: 'Cancelado',
   expirado: 'Expirado',
 };
-export const ROTULO_MOVEL = { sem_cadastro: 'Sem cadastro', disponivel: 'Disponível', reservado: 'Reservado', vendido: 'Vendido' };
+export const ROTULO_MOVEL = { sem_cadastro: 'Sem cadastro', disponivel: 'Disponível', reservado: 'Reservado', vendido: 'Vendido', nao_achado: 'Não achado' };
 export const ROTULO_FORMA = { dinheiro: 'Dinheiro', pix: 'Pix', cartao: 'Cartão', entrega: 'Pagamento na entrega', depois: 'Pagar depois' };
 export const ROTULO_PAPEL = { vendedor: 'Vendedor', caixa: 'Caixa', admin: 'Administrador' };
 export const PAGINA_INICIAL = { vendedor: '/vendedor.html', caixa: '/caixa.html', admin: '/admin.html' };

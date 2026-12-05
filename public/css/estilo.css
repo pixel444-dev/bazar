@@ -333,7 +333,7 @@ p .conf-numero { display: inline; font-size: 1.6rem; }
 .conf-cadastro label { color: var(--texto); }
 
 /* ---------- Entregas ---------- */
-.selo.nao-pago { background: var(--erro-fundo); color: var(--erro); }
+.selo.nao-pago, .selo.nao_achado { background: var(--erro-fundo); color: var(--erro); }
 .moveis { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
 .cod.achado { background: var(--primaria); color: #fff; }
 .movel { white-space: nowrap; }
