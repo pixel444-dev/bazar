@@ -1,7 +1,7 @@
 import {
   api, aviso, esc, reais, codigo, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, lerFormulario,
   seloMovel, paraCentavos, centavosParaTexto, ROTULO_PAPEL,
-  diaHoje, nomeDia, botoesDias,
+  diaHoje, nomeDia, botoesDias, botaoDoEnvio,
 } from './comum.js';
 
 let { config } = await iniciarPagina({ titulo: 'Administração', papeis: ['admin'] });
@@ -365,6 +365,8 @@ async function carregarConfig() {
   const f = $('#form-config').elements;
   for (const chave of ['nome_evento', 'reserva_minutos', 'backup_pasta', 'wifi_nome', 'wifi_senha', 'impressora_cupom', 'telefone_loja']) f[chave].value = c[chave] ?? '';
   mostrarBackup(backup);
+  const pasta = $('#form-clone').elements.pasta;
+  pasta.value ||= c.backup_pasta.match(/^[a-z]:\\/i)?.[0] ?? '';
 }
 
 function mostrarBackup(b) {
@@ -408,7 +410,31 @@ $('#fazer-backup').addEventListener('click', async () => {
   }
 });
 
+$('#form-clone').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { pasta, desligar } = e.target.elements;
+  if (desligar.checked && !confirm('Copiar tudo e DESLIGAR esta central?\n\nNinguém consegue vender até a central do outro computador ser ligada.')) return;
+  const botao = botaoDoEnvio(e);
+  botao.disabled = true;
+  botao.textContent = 'Copiando… não tire o pendrive';
+  try {
+    const c = await api('POST', '/api/admin/clone', { pasta: pasta.value, desligar: desligar.checked }, 15 * 60_000);
+    const pronto = $('#clone-pronto');
+    pronto.innerHTML = `<strong>Cópia pronta e conferida:</strong> ${c.vendas} vendas pagas e ${c.moveis} móveis.<br>
+      Está em <strong>${esc(c.pasta)}</strong>. Copie essa pasta para o outro computador e abra o <strong>iniciar.bat</strong> dela.
+      ${c.desligada ? '<br>Esta central foi desligada.' : '<br>Esta central continua ligada: o que for vendido aqui a partir de agora não está na cópia.'}`;
+    pronto.hidden = false;
+  } catch (erro) {
+    aviso(erro.message, 'erro', 10000);
+  } finally {
+    botao.disabled = false;
+    botao.textContent = 'Copiar a central';
+  }
+});
+
 // ---------- Central de treinamento ----------
+
+$('#form-clone').hidden = config.treinamento;
 
 $('#cartao-treino').hidden = !config.treinamento;
 $('#recomecar-treino').addEventListener('click', async (e) => {

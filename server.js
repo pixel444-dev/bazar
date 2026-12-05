@@ -20,6 +20,7 @@ if (maior < 22 || (maior === 22 && menor < 13)) {
 }
 const { criarApp } = await import('./src/app.js');
 const { PIN_ADMIN_INICIAL } = await import('./src/db.js');
+const { ARQUIVO_MUDOU } = await import('./src/clone.js');
 const { PORTA_TREINAMENTO, EQUIPE_TREINO } = await import('./src/treinamento.js');
 
 // Uso: node server.js [--porta 3000] [--dados pasta] [--treinamento]
@@ -59,9 +60,19 @@ function registrarErroGrave(titulo, e) {
   } catch { /* sem como registrar */ }
 }
 
+// Outro computador assumiu: ligar esta também separaria as vendas em duas centrais.
+const avisoMudou = path.join(pastaDados, ARQUIVO_MUDOU);
+if (fs.existsSync(avisoMudou)) {
+  console.error('\nESTA CENTRAL MUDOU PARA OUTRO COMPUTADOR. Use a central de lá.');
+  console.error('Com as duas ligadas, o mesmo móvel pode ser vendido duas vezes.\n');
+  console.error(`Se precisar mesmo voltar a usar esta, apague o arquivo:\n  ${avisoMudou}`);
+  console.error('As vendas feitas na outra central não estão aqui.\n');
+  process.exit(SAIDA_SEM_RELIGAR);
+}
+
 let app;
 try {
-  app = criarApp({ pastaDados, pastaPublica: path.join(raiz, 'public'), treinamento });
+  app = criarApp({ pastaDados, pastaPublica: path.join(raiz, 'public'), treinamento, aoMudarDeComputador });
 } catch (e) {
   registrarErroGrave('Não consegui abrir o banco de dados', e);
   console.error(`Confira a pasta ${pastaDados}. Se o arquivo bazar.db estiver danificado, restaure um backup (veja o README).\n`);
@@ -120,6 +131,16 @@ app.servidor.listen(porta, '0.0.0.0', () => {
   console.log(`${linha}\n`);
   if (abrirNavegador) abrirNoNavegador(`http://localhost:${porta}`);
 });
+
+// O backup acabou de ser feito junto com a cópia, e o pendrive já pode ter sido tirado.
+async function aoMudarDeComputador() {
+  console.log('\nCentral copiada. Esta aqui foi desligada: agora use a do outro computador.\n');
+  try {
+    await app.fechar();
+  } finally {
+    process.exit(0);
+  }
+}
 
 let encerrando = false;
 async function encerrar() {

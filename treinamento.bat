@@ -5,6 +5,8 @@ rem Janela amarela: esta e a central de TREINO (dados de mentira, pasta "treinam
 rem Ela nunca abre o banco do bazar (data\bazar.db) e pode ficar ligada junto com a central de verdade.
 color E0
 cd /d "%~dp0"
+rem Central copiada de outro computador traz o node.exe nesta pasta (veja src\clone.js).
+set "PATH=%~dp0;%PATH%"
 where node >nul 2>nul
 if errorlevel 1 (
   echo O Node.js nao esta instalado neste computador.

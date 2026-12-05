@@ -2,6 +2,8 @@
 chcp 65001 >nul
 title Central do Bazar
 cd /d "%~dp0"
+rem Central copiada de outro computador traz o node.exe nesta pasta (veja src\clone.js).
+set "PATH=%~dp0;%PATH%"
 where node >nul 2>nul
 if errorlevel 1 (
   echo O Node.js nao esta instalado neste computador.

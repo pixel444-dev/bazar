@@ -7,6 +7,7 @@ import { criarVendas } from './vendas.js';
 import { criarCatalogo } from './catalogo.js';
 import * as relatorios from './relatorios.js';
 import { criarBackup } from './backup.js';
+import { criarClone } from './clone.js';
 import { criarChamados } from './chamados.js';
 import { criarSangrias } from './sangrias.js';
 import { criarCarradas } from './carradas.js';
@@ -36,7 +37,8 @@ const CAIXA = ['caixa', 'admin'];
 const ADMIN = ['admin'];
 
 // `treinamento`: central de treino, com dados de mentira, separada da central do bazar.
-export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento = false }) {
+// `aoMudarDeComputador`: desliga esta central depois que a cópia dela assumiu em outro computador.
+export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento = false, aoMudarDeComputador = () => {} }) {
   const pastaComprovantes = path.join(pastaDados, 'comprovantes');
   fs.mkdirSync(pastaComprovantes, { recursive: true });
   const db = abrirBanco(path.join(pastaDados, 'bazar.db'));
@@ -72,6 +74,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   const carradas = criarCarradas(db, vendas, aoMudar);
   // O treino nunca copia para o pendrive: o bazar_ULTIMO.db de lá é o backup do banco de verdade.
   const backup = criarBackup(db, pastaDados, () => (treinamento ? '' : lerConfig(db).backup_pasta));
+  const clone = criarClone(db, pastaDados, backup);
   if (treinamento && precisaPopular(db)) popularTreinamento(db, vendas);
   // O cupom e o teste da térmica saem marcados para ninguém confundir com uma venda de verdade.
   const configCupom = () => ({ ...lerConfig(db), treinamento });
@@ -323,6 +326,16 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
     mudouDesdeBackup = false;
     return backup.fazer();
   });
+  rota('POST', '/api/admin/clone', ADMIN, async ({ corpo, res }) => {
+    if (treinamento) throw new ErroHttp(403, 'A central de treinamento não pode ser levada para outro computador.');
+    const copia = await clone.fazer({ pasta: corpo.pasta, desligar: Boolean(corpo.desligar) });
+    // Espera a resposta chegar na tela de quem pediu (ou a conexão dele cair).
+    if (copia.desligada) {
+      if (res.destroyed) aoMudarDeComputador();
+      else res.on('close', aoMudarDeComputador);
+    }
+    return copia;
+  });
   rota('GET', '/api/admin/acesso', ADMIN, async () => {
     const c = lerConfig(db);
     const porta = servidor.address()?.port;
@@ -431,6 +444,8 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
         if (!r.papeis.includes(usuario.papel)) throw new ErroHttp(403, 'Você não tem permissão para isso.');
       }
       const corpo = ['POST', 'PUT', 'DELETE'].includes(req.method) ? await lerCorpo(req) : {};
+      // Os dados já foram para o outro computador: uma venda aceita aqui agora se perderia.
+      if (clone.mudou() && req.method !== 'GET') throw new ErroHttp(503, 'A central mudou para outro computador.');
       const resultado = await r.fn({
         req, res, usuario, corpo,
         params: url.pathname.match(r.re).groups ?? {},

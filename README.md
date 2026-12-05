@@ -185,8 +185,23 @@ Cliente que veio buscar: *Já recebeu*, embaixo do nome dele em *Carregar caminh
   celulares se reconectam. O erro fica anotado em `data\erros.log` para ver depois.
 - Clicar dentro da janela preta não congela mais a central (o `iniciar.bat` desliga o modo "Selecionar" do Windows nela).
 - Errar o PIN 5 vezes seguidas no mesmo aparelho faz esperar 30 segundos antes de tentar de novo.
+- Para passar a central para outro computador, veja *Levar a central para outro computador*, abaixo.
 - Para restaurar um backup: feche a central, copie o arquivo de backup por cima de `data\bazar.db`
   e apague `bazar.db-wal` e `bazar.db-shm` se existirem.
+
+## Levar a central para outro computador
+
+1. Espete um pendrive na central (precisa de uns 150 MB livres) e abra *Configurações → Levar a central para outro computador*.
+2. Informe a letra do pendrive (ex.: `E:\`) e clique em *Copiar a central*. Vai tudo: vendas, móveis, equipe e PINs,
+   configurações, fotos dos comprovantes, backups, o programa e o Node.js. A cópia do banco é conferida no fim.
+3. No outro computador, copie a pasta `central-bazar_...` do pendrive para *Documentos* e abra o **`iniciar.bat`**
+   dela. Não precisa instalar nada nem ter internet.
+4. Confira o endereço (imprima de novo os QR codes se ele mudou, ou passe o IP fixo para o computador novo no
+   roteador), a impressora de cupom e a letra do pendrive de backup.
+
+Com *Desligar esta central* marcado, a central antiga para na hora da cópia, para nenhuma venda ficar para trás, e não
+liga mais enquanto existir o arquivo `data\MUDOU-DE-COMPUTADOR.txt`. Nunca use as duas ao mesmo tempo: as vendas se
+separam e o mesmo móvel pode ser vendido duas vezes. O treino não vai junto; ele é criado de novo no outro computador.
 
 ## Para quem for mexer no código
 
@@ -196,6 +211,8 @@ Cliente que veio buscar: *Já recebeu*, embaixo do nome dele em *Carregar caminh
 - `node server.js --treinamento` liga a central de treino (`src/treinamento.js`): pasta `treinamento\`,
   porta 3100, dados de exemplo criados na primeira vez e cookie de login próprio (`sid_treino`). Ela se
   recusa a abrir a pasta `data\`.
+- `src/clone.js` copia a central para outro computador. Arquivo novo na raiz do projeto que a central use para ligar
+  precisa entrar na lista `SISTEMA` dele.
 - Código: `src/vendas.js` (reserva, pagamento, expiração), `src/catalogo.js` (móveis e cadastros),
   `src/carradas.js` (caminhão de entrega),
   `src/app.js` (rotas HTTP), `public/` (telas).

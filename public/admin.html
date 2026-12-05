@@ -175,6 +175,17 @@
           <h2 style="margin-top:20px">Backup</h2>
           <div id="info-backup" class="suave"></div>
           <button class="botao secundario largo" id="fazer-backup" style="margin-top:8px">Fazer backup agora</button>
+          <form id="form-clone">
+            <h2 style="margin-top:20px">Levar a central para outro computador</h2>
+            <p>Copia tudo (vendas, móveis, equipe, fotos e o programa) para uma pasta que liga no outro computador, sem precisar de internet.</p>
+            <label>Pendrive ou pasta desta central
+              <input name="pasta" maxlength="260" placeholder="Ex: E:\" required>
+            </label>
+            <label class="check"><input type="checkbox" name="desligar" checked> Desligar esta central quando a cópia terminar</label>
+            <p class="dica">Deixe marcado se o outro computador vai ficar no lugar deste: assim nenhuma venda fica para trás. Desmarque para só guardar uma cópia.</p>
+            <button class="botao secundario largo" style="margin-top:8px">Copiar a central</button>
+            <div id="clone-pronto" class="mensagem ok" style="overflow-wrap:anywhere" hidden></div>
+          </form>
           <div id="cartao-treino" hidden>
             <h2 style="margin-top:20px">Treinamento</h2>
             <p>Esta é a central de treino: tudo aqui é de mentira e fica na pasta <code>treinamento</code>, longe do banco do bazar. O backup do treino não vai para o pendrive.</p>

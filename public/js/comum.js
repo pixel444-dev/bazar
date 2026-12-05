@@ -23,7 +23,7 @@ export class ErroApi extends Error {
   }
 }
 
-export async function api(metodo, url, corpo) {
+export async function api(metodo, url, corpo, espera = corpo instanceof Blob ? 120_000 : 30_000) {
   const init = { method: metodo, headers: {} };
   if (corpo instanceof Blob) {
     init.body = corpo;
@@ -35,7 +35,7 @@ export async function api(metodo, url, corpo) {
   // Com Wi-Fi fraco o navegador pode esperar minutos sem resposta, com o botão travado.
   // Desiste antes e avisa (foto demora mais para subir).
   const controle = new AbortController();
-  const limite = setTimeout(() => controle.abort(), corpo instanceof Blob ? 120_000 : 30_000);
+  const limite = setTimeout(() => controle.abort(), espera);
   init.signal = controle.signal;
   let r;
   let dados;
