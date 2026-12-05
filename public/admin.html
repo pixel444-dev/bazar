@@ -14,7 +14,6 @@
   <nav class="abas largo">
     <button data-aba="painel">Painel</button>
     <button data-aba="moveis">Móveis e etiquetas</button>
-    <button data-aba="entregas">Entregas</button>
     <button data-aba="cadastros">Equipe, cidades e tipos</button>
     <button data-aba="config">Configurações</button>
   </nav>
@@ -100,24 +99,6 @@
           <thead><tr><th>Nº</th><th>Tipo</th><th>Descrição</th><th class="num">Preço</th><th>Situação</th><th>Pedido</th></tr></thead>
           <tbody id="tabela-moveis"></tbody>
         </table></div>
-      </div>
-    </section>
-
-    <!-- Entregas -->
-    <section data-painel="entregas" hidden>
-      <div class="cartao">
-        <div class="linha-topo">
-          <h2>Entregas</h2>
-          <div class="grupo-botoes">
-            <label class="check" style="margin:0"><input type="checkbox" id="mostrar-entregues"> Mostrar já entregues</label>
-            <button type="button" class="botao secundario" id="limpar-romaneio" hidden>Desmarcar romaneio</button>
-            <a class="botao primario" id="imprimir-romaneio" href="/imprimir/romaneio.html" target="_blank">Imprimir romaneio (A4)</a>
-          </div>
-        </div>
-        <p class="dica">Para imprimir o romaneio de só alguns clientes, toque em <strong>Romaneio</strong> em cada um.
-          A caixinha da esquerda é para marcar que o móvel já foi <strong>entregue</strong>.</p>
-        <input id="busca-entregas" type="search" autocomplete="off" placeholder="Pesquisar nº do móvel, nº do pedido ou nome do cliente" aria-label="Pesquisar entregas" style="margin:0 0 12px">
-        <div id="lista-entregas"></div>
       </div>
     </section>
 

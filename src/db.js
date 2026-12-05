@@ -75,6 +75,8 @@ CREATE TABLE IF NOT EXISTS itens (
   pedido_id INTEGER NOT NULL REFERENCES pedidos(id),
   movel_codigo INTEGER NOT NULL REFERENCES moveis(codigo),
   preco_centavos INTEGER NOT NULL,
+  -- Quando este móvel chegou ao cliente. O pedido só fica "entregue" quando todos chegaram.
+  entregue_em INTEGER,
   PRIMARY KEY (pedido_id, movel_codigo)
 );
 
@@ -114,6 +116,27 @@ CREATE TABLE IF NOT EXISTS sangrias (
   cancelada_por INTEGER REFERENCES usuarios(id)
 );
 
+-- Carrada: móveis que saíram juntos no caminhão. Na rua enquanto não chegou nem foi desfeita.
+CREATE TABLE IF NOT EXISTS carradas (
+  id INTEGER PRIMARY KEY,
+  entregador TEXT NOT NULL,
+  saiu_em INTEGER NOT NULL,
+  criada_por INTEGER NOT NULL REFERENCES usuarios(id),
+  chegou_em INTEGER,
+  conferida_por INTEGER REFERENCES usuarios(id),
+  desfeita_em INTEGER
+);
+
+-- entregue: null = ainda não conferido, 1 = entregue, 0 = voltou no caminhão.
+CREATE TABLE IF NOT EXISTS carrada_itens (
+  carrada_id INTEGER NOT NULL REFERENCES carradas(id),
+  pedido_id INTEGER NOT NULL REFERENCES pedidos(id),
+  movel_codigo INTEGER NOT NULL REFERENCES moveis(codigo),
+  entregue INTEGER,
+  PRIMARY KEY (carrada_id, movel_codigo)
+);
+
+CREATE INDEX IF NOT EXISTS idx_carrada_itens_pedido ON carrada_itens(pedido_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_status ON pedidos(status);
 CREATE INDEX IF NOT EXISTS idx_pedidos_vendedor ON pedidos(vendedor_id);
 CREATE INDEX IF NOT EXISTS idx_moveis_pedido ON moveis(pedido_id);
@@ -170,10 +193,26 @@ function migrar(db) {
   const colunasMoveis = db.prepare('PRAGMA table_info(moveis)').all().map((c) => c.name);
   if (!colunasMoveis.includes('conferido_em')) db.exec('ALTER TABLE moveis ADD COLUMN conferido_em INTEGER');
 
+  // A entrega era do pedido inteiro e passou a ser de cada móvel.
+  const colunasItens = db.prepare('PRAGMA table_info(itens)').all().map((c) => c.name);
+  if (!colunasItens.includes('entregue_em')) {
+    transacao(db, () => db.exec(`
+      ALTER TABLE itens ADD COLUMN entregue_em INTEGER;
+      UPDATE itens SET entregue_em = (SELECT COALESCE(p.entregue_em, p.pago_em) FROM pedidos p WHERE p.id = itens.pedido_id AND p.entregue = 1);`));
+  }
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'carrada_pedidos'").get()) {
+    transacao(db, () => db.exec(`
+      INSERT INTO carrada_itens (carrada_id, pedido_id, movel_codigo, entregue)
+        SELECT cp.carrada_id, i.pedido_id, i.movel_codigo, cp.entregue
+        FROM carrada_pedidos cp JOIN itens i ON i.pedido_id = cp.pedido_id;
+      DROP TABLE carrada_pedidos;`));
+  }
+
   const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pagamentos'").get();
   if (sql.includes("'depois'")) return;
   transacao(db, () => {
-    db.exec(sql.replace('CREATE TABLE pagamentos', 'CREATE TABLE pagamentos_novo')
+    // Numa tabela que já foi recriada antes, o SQLite guarda o nome entre aspas.
+    db.exec(sql.replace(/CREATE TABLE "?pagamentos"?/, 'CREATE TABLE pagamentos_novo')
       .replace(/forma IN \([^)]*\)/, "forma IN ('dinheiro', 'pix', 'cartao', 'entrega', 'depois')"));
     db.exec(`INSERT INTO pagamentos_novo SELECT * FROM pagamentos;
              DROP TABLE pagamentos;

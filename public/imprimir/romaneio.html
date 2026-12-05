@@ -22,6 +22,8 @@
     .topo-pedido { display: flex; justify-content: space-between; gap: 4mm; }
     .num { font-size: 13pt; font-weight: 900; }
     .itens { margin-top: 1mm; }
+    .itens .movel { display: inline-block; margin-right: 5mm; }
+    .itens .movel i { display: inline-block; width: 4mm; height: 4mm; margin-right: 1.5mm; border: 1.5px solid #000; vertical-align: -.6mm; }
     .itens b { font-variant-numeric: tabular-nums; }
     .obs { font-style: italic; }
     .assinatura { margin-top: 3mm; color: #444; font-size: 9pt; }
@@ -36,6 +38,9 @@
     h2 .marcar { width: 16px; height: 16px; }
     .pedido[data-pedido] { cursor: pointer; }
     .fora { opacity: .35; }
+    [hidden], .da-carrada .marcar { display: none !important; }
+    .da-carrada .pedido[data-pedido] { cursor: auto; }
+    .carrada { display: flex; justify-content: space-between; gap: 4mm; font-size: 15pt; font-weight: 900; margin: 2mm 0 0; }
     @media screen { body { background: #eee; } .pagina { background: #fff; padding: 12mm 10mm; margin: 12px auto; box-shadow: 0 2px 10px rgba(0,0,0,.2); } }
     @media print { .barra, .marcar, .fora { display: none; } }
   </style>
@@ -43,27 +48,44 @@
 <body>
   <div class="barra">
     <button id="imprimir">Imprimir</button>
-    <button class="leve" id="marcar-todos">Marcar todos</button>
-    <button class="leve" id="desmarcar-todos">Desmarcar todos</button>
-    <label><input type="checkbox" id="todos"> Incluir pedidos já entregues</label>
-    <span>Clique num cliente para tirar ou pôr no romaneio. Só os marcados saem no papel.</span>
+    <button class="leve escolha" id="marcar-todos">Marcar todos</button>
+    <button class="leve escolha" id="desmarcar-todos">Desmarcar todos</button>
+    <label class="escolha"><input type="checkbox" id="todos"> Incluir pedidos já entregues</label>
+    <span class="escolha">Clique num cliente para tirar ou pôr no romaneio. Só os marcados saem no papel.</span>
   </div>
   <div class="pagina" id="pagina">Carregando…</div>
   <script type="module">
-    import { api, esc, reais, codigo, dataHora, telefoneFmt, aReceberNaEntrega, faltaPagar } from '/js/comum.js';
+    import { api, esc, reais, codigo, dataHora, telefoneFmt, aReceberNaEntrega, recebeuAlgum, faltaPagar } from '/js/comum.js';
     const q = new URLSearchParams(location.search);
     const todos = q.get('todos') === '1';
+    // ?carrada=5: a folha de uma carrada já registrada, com o entregador e exatamente o que saiu no caminhão.
+    const numCarrada = q.get('carrada');
     document.getElementById('todos').checked = todos;
     document.getElementById('todos').addEventListener('change', (e) => {
       location.search = e.target.checked ? '?todos=1' : '';
     });
 
     let pedidos, config;
+    let carrada = null;
+    let noCaminhao = 0;
     try {
       [pedidos, config] = await Promise.all([
-        api('GET', `/api/relatorios/romaneio?pendentes=${todos ? 0 : 1}`),
+        api('GET', numCarrada ? `/api/carradas/${encodeURIComponent(numCarrada)}` : `/api/relatorios/romaneio?pendentes=${todos ? 0 : 1}`),
         api('GET', '/api/config'),
       ]);
+      if (numCarrada) {
+        carrada = pedidos;
+        pedidos = carrada.pedidos;
+        document.title = `Romaneio da carrada ${carrada.id}`;
+        for (const el of document.querySelectorAll('.escolha')) el.hidden = true;
+      } else {
+        // O que já está na rua não entra em outra folha, para ninguém procurar o móvel no galpão.
+        const total = pedidos.length;
+        for (const p of pedidos) p.cobra = !recebeuAlgum(p) && !p.itens.some((i) => i.carrada?.na_rua);
+        for (const p of pedidos) if (!p.entregue) p.itens = p.itens.filter((i) => !i.entregue_em && !i.carrada?.na_rua);
+        pedidos = pedidos.filter((p) => p.itens.length);
+        noCaminhao = total - pedidos.length;
+      }
     } catch (e) {
       document.getElementById('pagina').textContent = `${e.message} Recarregue a página para tentar de novo.`;
       throw e;
@@ -74,13 +96,23 @@
     const naUrl = q.has('pedidos') ? q.get('pedidos').split(',').map(Number) : null;
     const escolhidos = new Set(pedidos.filter((p) => !naUrl || naUrl.includes(p.id)).map((p) => p.id));
 
+    const naFolha = (i) => {
+      const nome = `<b>${codigo(i.codigo)}</b> ${esc(i.tipo_nome)}${i.descricao ? ` (${esc(i.descricao)})` : ''}`;
+      if (!carrada) return nome;
+      // Uma caixinha por móvel, para o entregador marcar o que o cliente recebeu.
+      return `<span class="movel">${carrada.chegou_em ? '' : '<i></i>'}${nome}${carrada.chegou_em ? (i.entregue_na_carrada ? ' ✓' : ' <strong>(VOLTOU)</strong>') : ''}</span>`;
+    };
+    const ficaram = (p) => (p.outros ?? []).filter((i) => !i.entregue_em);
+
     const blocoCobrar = (p) => {
       const valor = aReceberNaEntrega(p);
       const depois = faltaPagar(p);
       if (depois && !p.entregue) {
         return `<div class="cobrar"><span>⚠ AINDA NÃO PAGOU (pagar depois) · confirme com o caixa antes de entregar</span><span>${reais(depois)}</span></div>`;
       }
-      if (!valor || p.entregue) return '';
+      // Com o pedido dividido em viagens, o entregador cobra só na primeira.
+      if (!valor || p.entregue || carrada?.chegou_em) return '';
+      if (!p.cobra) return `<div><strong>Não cobrar:</strong> os ${reais(valor)} deste pedido são cobrados na primeira viagem.</div>`;
       const pago = p.total_centavos - valor;
       return `<div class="cobrar"><span>⚠ COBRAR DO CLIENTE NA ENTREGA</span><span>${reais(valor)}</span></div>
         ${pago ? `<div><small>Pedido de ${reais(p.total_centavos)}: ${reais(pago)} já foi pago no bazar.</small></div>` : ''}`;
@@ -100,10 +132,11 @@
         <div>
           <div class="topo-pedido"><span><input type="checkbox" class="marcar" ${escolhidos.has(p.id) ? 'checked' : ''} aria-label="Pôr o pedido #${p.id} no romaneio"><span class="num">#${p.id}</span> · <strong>${esc(p.cliente_nome)}</strong></span><strong>${esc(telefoneFmt(p.telefone))}</strong></div>
           <div>${esc(p.rua)}, ${esc(p.numero)}${p.complemento ? ` · ${esc(p.complemento)}` : ''} · <strong>${esc(p.bairro)}</strong></div>
-          <div class="itens">${p.itens.map((i) => `<b>${codigo(i.codigo)}</b> ${esc(i.tipo_nome)}${i.descricao ? ` (${esc(i.descricao)})` : ''}`).join(' · ')}</div>
+          <div class="itens">${p.itens.map(naFolha).join(carrada ? ' ' : ' · ')}</div>
+          ${!carrada?.chegou_em && ficaram(p).length ? `<div class="obs">Não vai nesta viagem: ${ficaram(p).map((i) => `${codigo(i.codigo)} ${esc(i.tipo_nome)}`).join(', ')}</div>` : ''}
           ${p.observacao ? `<div class="obs">Obs.: ${esc(p.observacao)}</div>` : ''}
           ${blocoCobrar(p)}
-          ${p.entregue ? '<div><strong>JÁ ENTREGUE</strong></div>' : '<div class="assinatura">Recebido por: _______________________________________</div>'}
+          ${carrada?.chegou_em ? '' : p.entregue ? '<div><strong>JÁ ENTREGUE</strong></div>' : '<div class="assinatura">Recebido por: _______________________________________</div>'}
         </div>
       </div>`;
 
@@ -122,17 +155,18 @@
       const totalItens = tiposOrdenados.reduce((s, [, l]) => s + l.length, 0);
 
       // Pedidos em que o cliente paga ao entregador
-      const aCobrar = lista.filter((p) => !p.entregue && aReceberNaEntrega(p));
+      const aCobrar = lista.filter((p) => !p.entregue && aReceberNaEntrega(p) && p.cobra && !carrada?.chegou_em);
       const totalCobrar = aCobrar.reduce((s, p) => s + aReceberNaEntrega(p), 0);
 
       document.getElementById('imprimir').textContent = parcial ? `Imprimir (${lista.length} de ${pedidos.length})` : 'Imprimir';
       if (!pedidos.length) {
-        document.getElementById('pagina').innerHTML = `<h1>Romaneio de entrega · ${esc(config.nome_evento)}</h1><p>Nenhuma entrega pendente.</p>`;
+        document.getElementById('pagina').innerHTML = `<h1>Romaneio de entrega · ${esc(config.nome_evento)}</h1><p>Nenhuma entrega pendente${noCaminhao ? ' fora do caminhão' : ''}.</p>`;
         return;
       }
       document.getElementById('pagina').innerHTML = `
         <h1>Romaneio de entrega · ${esc(config.nome_evento)}</h1>
-        <p class="sub">Gerado em ${dataHora(Date.now())} · ${lista.length} ${lista.length === 1 ? 'entrega' : 'entregas'} · ${totalItens} ${totalItens === 1 ? 'móvel' : 'móveis'}${parcial ? ' · só os clientes escolhidos' : ''}${todos ? ' · inclui já entregues' : ''}</p>
+        ${carrada ? `<p class="carrada"><span>Carrada ${carrada.id}${carrada.desfeita_em ? ' (DESFEITA)' : ''}</span><span>Entregador: ${esc(carrada.entregador)}</span></p>` : ''}
+        <p class="sub">${carrada ? `Saiu em ${dataHora(carrada.saiu_em)}` : `Gerado em ${dataHora(Date.now())}`} · ${lista.length} ${lista.length === 1 ? 'entrega' : 'entregas'} · ${totalItens} ${totalItens === 1 ? 'móvel' : 'móveis'}${parcial ? ' · só os clientes escolhidos' : ''}${todos ? ' · inclui já entregues' : ''}</p>
         ${lista.length ? `
         <div class="carga">
           <strong>Para carregar no caminhão</strong>
@@ -156,7 +190,9 @@
       desenhar();
     }
 
+    document.getElementById('pagina').classList.toggle('da-carrada', Boolean(carrada));
     document.getElementById('pagina').addEventListener('click', (e) => {
+      if (carrada) return;
       const caixaCidade = e.target.closest('[data-cidade]');
       if (caixaCidade) {
         for (const p of cidades.get(caixaCidade.dataset.cidade)) {
@@ -188,6 +224,7 @@
     });
 
     desenhar();
+    if (q.get('auto') === '1') setTimeout(() => window.print(), 300);
   </script>
 </body>
 </html>

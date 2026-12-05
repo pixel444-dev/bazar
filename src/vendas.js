@@ -1,5 +1,6 @@
 import { ErroHttp, reais, codigoFmt, texto, textoCurto } from './util.js';
 import { transacao, lerConfig, buscarMovel } from './db.js';
+import { carradaNaRua, fecharEntrega } from './carradas.js';
 
 // 'entrega': o cliente paga ao entregador quando recebe o móvel.
 // 'depois': o móvel fica separado para o cliente, que volta para pagar no caixa (ver receberDepois).
@@ -35,7 +36,7 @@ export function criarVendas(db, aoMudar = () => {}) {
     const p = db.prepare(`${SQL_PEDIDO} WHERE p.id = ?`).get(id);
     if (!p) return null;
     p.itens = db.prepare(`
-      SELECT i.movel_codigo AS codigo, i.preco_centavos, m.preco_centavos AS preco_tabela_centavos, m.descricao, t.nome AS tipo_nome
+      SELECT i.movel_codigo AS codigo, i.preco_centavos, i.entregue_em, m.preco_centavos AS preco_tabela_centavos, m.descricao, t.nome AS tipo_nome
       FROM itens i
       JOIN moveis m ON m.codigo = i.movel_codigo
       LEFT JOIN tipos t ON t.id = m.tipo_id
@@ -57,6 +58,12 @@ export function criarVendas(db, aoMudar = () => {}) {
     if (usuario.papel === 'vendedor' && p.vendedor_id !== usuario.id) {
       throw new ErroHttp(403, 'Esse pedido é de outro vendedor.');
     }
+  }
+
+  // Com o móvel no caminhão, quem resolve é a conferência da chegada.
+  function exigirForaDoCaminhao(p, codigo = null) {
+    const c = carradaNaRua(db, p.id, codigo);
+    if (c) throw new ErroHttp(409, `${codigo ? `O ${codigoFmt(codigo)}` : `O pedido #${p.id}`} está no caminhão (carrada ${c.id}, com ${c.entregador}). Confira a chegada em Entregas primeiro.`);
   }
 
   function liberarReservas(pedidoId) {
@@ -246,6 +253,7 @@ export function criarVendas(db, aoMudar = () => {}) {
       if (p.status === 'cancelado') throw new ErroHttp(409, 'Esse pedido já está cancelado.');
       if (p.status === 'pago') {
         if (usuario.papel !== 'admin') throw new ErroHttp(403, 'Só o administrador pode cancelar um pedido já pago.');
+        exigirForaDoCaminhao(p);
         db.prepare(`UPDATE moveis SET status = 'disponivel', pedido_id = NULL, atualizado_em = ?
                     WHERE pedido_id = ? AND status = 'vendido'`).run(Date.now(), p.id);
       } else {
@@ -370,12 +378,28 @@ export function criarVendas(db, aoMudar = () => {}) {
     return pedido(id);
   }
 
-  function marcarEntrega(usuario, id, entregue) {
+  // Baixa (ou correção) fora da chegada do caminhão. Sem `codigos`, vale para o pedido todo.
+  function marcarEntrega(usuario, id, entregue, codigos) {
     const p = exigirPedido(id);
     if (p.status !== 'pago') throw new ErroHttp(409, 'Só pedidos pagos vão para entrega.');
-    db.prepare('UPDATE pedidos SET entregue = ?, entregue_em = ? WHERE id = ?')
-      .run(entregue ? 1 : 0, entregue ? Date.now() : null, p.id);
-    registrar(usuario.id, entregue ? 'entregou' : 'desmarcou_entrega', { pedido: p.id });
+    const moveis = Array.isArray(codigos) ? codigos.map(Number) : p.itens.map((i) => i.codigo);
+    const estranho = moveis.find((c) => !p.itens.some((i) => i.codigo === c));
+    if (!moveis.length || estranho !== undefined) throw new ErroHttp(400, `Móvel que não é do pedido #${p.id}.`);
+    for (const codigo of moveis) exigirForaDoCaminhao(p, codigo);
+    const agora = Date.now();
+    transacao(db, () => {
+      for (const codigo of moveis) {
+        if (entregue) {
+          db.prepare('UPDATE itens SET entregue_em = ? WHERE pedido_id = ? AND movel_codigo = ? AND entregue_em IS NULL').run(agora, p.id, codigo);
+        } else {
+          db.prepare('UPDATE itens SET entregue_em = NULL WHERE pedido_id = ? AND movel_codigo = ?').run(p.id, codigo);
+          // Baixa errada na chegada do caminhão: na carrada, o móvel passa a constar como "voltou".
+          db.prepare('UPDATE carrada_itens SET entregue = 0 WHERE pedido_id = ? AND movel_codigo = ? AND entregue = 1').run(p.id, codigo);
+        }
+      }
+      fecharEntrega(db, p.id);
+      registrar(usuario.id, entregue ? 'entregou' : 'desmarcou_entrega', { pedido: p.id, moveis });
+    });
     aoMudar();
     return pedido(p.id);
   }

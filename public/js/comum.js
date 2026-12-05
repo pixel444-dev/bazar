@@ -67,6 +67,8 @@ export const dataHora = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { day
 export const centavosParaTexto = (c) => (c ? (c / 100).toFixed(2).replace('.', ',') : '');
 // Quanto o entregador tem que cobrar do cliente ao entregar o pedido.
 export const aReceberNaEntrega = (p) => p.pagamentos.filter((x) => x.forma === 'entrega').reduce((s, x) => s + x.valor_centavos, 0);
+// O cliente paga ao entregador quando recebe o primeiro móvel do pedido.
+export const recebeuAlgum = (p) => p.itens.some((i) => i.entregue_em);
 // Quanto o cliente que ficou de "pagar depois" ainda tem que pagar no caixa.
 export const faltaPagar = (p) => p.pagamentos.filter((x) => x.forma === 'depois').reduce((s, x) => s + x.valor_centavos, 0);
 
@@ -268,7 +270,7 @@ function montarTopo(usuario, titulo, config) {
   if (!topo) return;
   const links = [];
   if (usuario.papel !== 'vendedor') links.push(['/vendedor.html', 'Vender'], ['/caixa.html', 'Caixa']);
-  if (usuario.papel === 'admin') links.push(['/admin.html', 'Admin'], ['/conferencia.html', 'Conferir']);
+  if (usuario.papel === 'admin') links.push(['/entregas.html', 'Entregas'], ['/admin.html', 'Admin'], ['/conferencia.html', 'Conferir']);
   topo.className = 'topo';
   topo.innerHTML = `
     <div class="topo-titulo">

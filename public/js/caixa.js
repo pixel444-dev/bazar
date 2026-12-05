@@ -1,7 +1,7 @@
 import {
   api, aviso, esc, reais, codigo, hora, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, camposCliente, lerFormulario,
   seloStatus, descricaoMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, imprimirComprovante, imprimirSangria, reduzirImagem,
-  atualizarContadores, ROTULO_FORMA, aReceberNaEntrega, faltaPagar, diaHoje, nomeDia, botoesDias,
+  atualizarContadores, ROTULO_FORMA, aReceberNaEntrega, recebeuAlgum, faltaPagar, diaHoje, nomeDia, botoesDias,
 } from './comum.js';
 
 const { usuario, config } = await iniciarPagina({ titulo: 'Caixa', papeis: ['caixa', 'admin'] });
@@ -136,8 +136,8 @@ function blocoPago(p) {
       ${p.pagamentos.map((x) => `<div class="linha-topo"><span>${ROTULO_FORMA[x.forma]}</span><strong>${reais(x.valor_centavos)}</strong></div>`).join('')}
       ${p.troco_centavos ? `<div class="linha-topo"><span>Recebido em dinheiro</span><span>${reais(p.pagamentos.filter((x) => x.forma === 'dinheiro').reduce((s, x) => s + x.valor_centavos, 0) + p.troco_centavos)}</span></div>
       <div class="linha-topo"><span>Troco dado</span><span>${reais(p.troco_centavos)}</span></div>` : ''}
-      ${aReceberNaEntrega(p) ? `<div class="mensagem alerta">${p.entregue
-        ? `Entregue: o entregador recebeu ${reais(aReceberNaEntrega(p))} do cliente.`
+      ${aReceberNaEntrega(p) ? `<div class="mensagem alerta">${recebeuAlgum(p)
+        ? `Na entrega, o entregador recebeu ${reais(aReceberNaEntrega(p))} do cliente.`
         : `O entregador vai cobrar <strong>${reais(aReceberNaEntrega(p))}</strong> do cliente na entrega.`}</div>` : ''}
       ${faltaPagar(p) ? `<div class="mensagem alerta">O cliente ficou de <strong>pagar depois</strong>: falta pagar
         <strong>${reais(faltaPagar(p))}</strong>. Os móveis estão separados no nome dele.</div>` : ''}

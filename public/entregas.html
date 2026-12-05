@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1d6b57">
+  <title>Entregas · Bazar</title>
+  <link rel="icon" href="/icone.svg">
+  <link rel="stylesheet" href="/css/estilo.css">
+  <script type="module" src="/js/entregas.js"></script>
+</head>
+<body>
+  <header id="topo"></header>
+  <nav class="abas largo passos">
+    <button data-aba="carregar">1. Carregar caminhão</button>
+    <button data-aba="rua">2. Na rua</button>
+    <button data-aba="entregues">3. Entregues</button>
+  </nav>
+  <main class="largo">
+    <!-- Quem espera entrega de um lado, o caminhão do outro -->
+    <section data-painel="carregar" class="grade-carga" hidden>
+      <div class="cartao">
+        <form id="form-busca" autocomplete="off">
+          <input id="busca" type="search" enterkeyhint="done" placeholder="Nº do móvel, nº do pedido ou nome do cliente" aria-label="Pesquisar cliente">
+        </form>
+        <div class="filtros" id="cidades" role="group" aria-label="Escolher a cidade"></div>
+        <div id="lista"></div>
+      </div>
+
+      <aside class="cartao caminhao" id="caminhao">
+        <button type="button" class="caminhao-topo" id="abrir-caminhao" aria-expanded="false">
+          <strong id="caminhao-titulo">Caminhão</strong><span id="caminhao-resumo"></span>
+        </button>
+        <div class="caminhao-corpo">
+          <p class="dica" id="carga-dica">Confirme o que subiu: <strong>desmarque o móvel que ficou</strong>.</p>
+          <ul class="itens" id="carga"></ul>
+          <div id="carga-avisos"></div>
+          <form id="form-saida" autocomplete="off">
+            <div class="chips" id="entregadores"></div>
+            <input id="entregador" maxlength="60" required placeholder="Quem vai entregar?" aria-label="Nome do entregador" autocapitalize="words">
+            <button class="botao primario grande" id="botao-saida"></button>
+          </form>
+          <div class="acoes-rodape" id="acoes-edicao" hidden>
+            <button type="button" class="botao secundario" id="nao-mudar">Deixar como estava</button>
+            <button type="button" class="botao perigo-texto" id="cancelar-saida">Cancelar a saída</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section data-painel="rua" id="rua" hidden></section>
+    <section data-painel="entregues" id="entregues" hidden></section>
+  </main>
+</body>
+</html>

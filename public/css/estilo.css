@@ -333,17 +333,63 @@ p .conf-numero { display: inline; font-size: 1.6rem; }
 .conf-cadastro label { color: var(--texto); }
 
 /* ---------- Entregas ---------- */
-.grupo-cidade { margin-top: 16px; }
-.grupo-cidade > h3 { padding-bottom: 4px; border-bottom: 2px solid var(--primaria); }
-.entrega { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--borda); }
-.entrega .info { flex: 1; min-width: 0; }
-.entrega .marca-entregue { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; flex: none; font-size: .7rem; color: var(--suave); cursor: pointer; }
-.entrega .acoes-entrega { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.entrega.no-romaneio { background: var(--primaria-clara); box-shadow: -8px 0 0 var(--primaria-clara), 8px 0 0 var(--primaria-clara); }
-.marca-romaneio { cursor: pointer; }
-.marca-romaneio input { width: 16px; height: 16px; margin: 0 2px 0 0; }
-.marca-romaneio:has(input:checked) { background: var(--primaria); border-color: var(--primaria); color: #fff; }
-.grupo-cidade > h3 .botao { margin-left: 8px; vertical-align: middle; }
+.selo.nao-pago { background: var(--erro-fundo); color: var(--erro); }
+.moveis { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+.cod.achado { background: var(--primaria); color: #fff; }
+.movel { white-space: nowrap; }
+.movel.fora { color: var(--suave); }
+.movel.marcavel { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 2px 8px 2px 2px; border-radius: 8px; font-size: 1rem; font-weight: 400; cursor: pointer; }
+.movel.marcavel input { width: 22px; height: 22px; margin: 0 4px 0 0; padding: 0; }
+.movel.marcavel.fora { text-decoration: line-through; }
+.grade-carga { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+#busca { margin: 0; font-size: 1.15rem; }
+.grupo-entrega { margin-top: 18px; }
+.grupo-entrega > h3 { display: flex; align-items: center; gap: 8px; min-height: 34px; margin: 0; padding-bottom: 4px; border-bottom: 2px solid var(--primaria); }
+.grupo-entrega > h3 .botao { margin-left: auto; }
+.cliente { display: flex; gap: 12px; align-items: center; margin: 0 -8px; padding: 12px 8px; border-bottom: 1px solid var(--borda); }
+.cliente.dentro { background: var(--primaria-clara); }
+.cliente .info { flex: 1; min-width: 0; }
+.cliente .nome { font-size: 1.1rem; }
+.cliente > .botao { flex: none; width: 178px; padding: 12px 8px; }
+.cliente .links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: .85rem; }
+.cliente .links button { padding: 0; border: 0; background: none; color: var(--primaria); font: inherit; text-decoration: underline; cursor: pointer; }
+.centro-link { margin-top: 16px; text-align: center; font-size: .9rem; }
+.caminhao { position: sticky; top: 100px; max-height: calc(100vh - 180px); min-height: 110px; padding: 12px 14px; overflow-y: auto; border: 2px solid var(--primaria); }
+.caminhao-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.caminhao-topo strong { font-size: 1.15rem; }
+.caminhao .chips { padding: 0 0 8px; }
+.caminhao .itens li { padding: 6px 0; }
+.caminhao .itens small { display: inline; }
+.caminhao .botao-icone { width: 34px; height: 34px; }
+.caminhao .mensagem { margin: 8px 0 0; padding: 8px 10px; font-size: .9rem; }
+#entregador { margin: 0; padding: 10px; }
+.caminhao .chip { margin-top: 6px; }
+.caminhao .chips .chip { margin: 0; }
+/* O botão de saída fica à vista mesmo com muitos clientes na carga. */
+#form-saida { position: sticky; bottom: -12px; padding: 10px 0 12px; background: var(--cartao); }
+#form-saida .botao.grande { padding: 14px; font-size: 1rem; }
+.entregador { margin: 0; font-size: 1.3rem; }
+.conferir { display: flex; gap: 4px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--borda); }
+.conferir > input { flex: none; width: 26px; height: 26px; }
+.conferir .info > label { margin: 0; font-size: 1rem; font-weight: 400; cursor: pointer; }
+.conferir .info { flex: 1; min-width: 0; }
+.conferir.voltou .info { opacity: .55; }
+@media (max-width: 860px) {
+  .grade-carga { grid-template-columns: minmax(0, 1fr); }
+  .cliente { flex-wrap: wrap; }
+  .cliente .info { flex-basis: 100%; }
+  .cliente > .botao { width: 100%; }
+  /* O caminhão vira uma barra embaixo da tela; tocar nela abre a carga. */
+  #form-saida { bottom: 0; }
+  .passos button { flex: 1 1 0; min-width: 0; padding: 8px 4px; font-size: .88rem; line-height: 1.15; }
+  .caminhao { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; top: auto; max-height: 80vh; min-height: 0; margin: 0; padding: 0 16px; border-width: 2px 0 0; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 20px rgba(0, 0, 0, .18); }
+  .caminhao.vazia { display: none; }
+  .caminhao-topo { position: sticky; top: 0; z-index: 1; padding: 16px 0; background: var(--cartao); cursor: pointer; }
+  .caminhao-topo::after { content: "Abrir ▲"; font-weight: 700; color: var(--primaria); }
+  .caminhao.aberto .caminhao-topo::after { content: "Fechar ▼"; }
+  .caminhao-corpo { display: none; padding-bottom: 16px; }
+  .caminhao.aberto .caminhao-corpo { display: block; }
+}
 
 @media print {
   .topo, .abas, #avisos, .nao-imprimir { display: none !important; }

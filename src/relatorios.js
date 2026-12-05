@@ -106,10 +106,11 @@ export function resumo(db, { dia } = {}) {
   const entregas = db.prepare(`
     SELECT COALESCE(SUM(entregue = 1), 0) AS entregues, COALESCE(SUM(entregue = 0), 0) AS pendentes
     FROM pedidos WHERE status = 'pago'`).get();
-  // Pagamento na entrega: o que o entregador ainda vai cobrar e o que já cobrou (pedido marcado como entregue).
+  // Pagamento na entrega: o que o entregador ainda vai cobrar e o que já cobrou (na chegada do primeiro móvel do pedido).
+  const comecou = 'EXISTS (SELECT 1 FROM itens i WHERE i.pedido_id = p.id AND i.entregue_em IS NOT NULL)';
   const naEntrega = db.prepare(`
-    SELECT COALESCE(SUM(CASE WHEN p.entregue = 0 THEN pg.valor_centavos END), 0) AS a_receber,
-           COALESCE(SUM(CASE WHEN p.entregue = 1 THEN pg.valor_centavos END), 0) AS recebido
+    SELECT COALESCE(SUM(CASE WHEN NOT ${comecou} THEN pg.valor_centavos END), 0) AS a_receber,
+           COALESCE(SUM(CASE WHEN ${comecou} THEN pg.valor_centavos END), 0) AS recebido
     FROM pagamentos pg JOIN pedidos p ON p.id = pg.pedido_id AND p.status = 'pago'
     WHERE pg.forma = 'entrega' ${filtroPg}`).get(...args);
   entregas.a_receber = naEntrega.a_receber;
@@ -182,7 +183,18 @@ export function romaneio(db, vendas, { pendentes = true } = {}) {
     SELECT p.id FROM pedidos p LEFT JOIN cidades ci ON ci.id = p.cidade_id
     WHERE p.status = 'pago' ${pendentes ? 'AND p.entregue = 0' : ''}
     ORDER BY ci.nome COLLATE NOCASE, p.bairro COLLATE NOCASE, p.rua COLLATE NOCASE, p.id`).all();
-  return ids.map(({ id }) => vendas.pedido(id));
+  // A última carrada de cada móvel: diz o que está no caminhão agora e quem entregou o que já foi.
+  const carradas = new Map(db.prepare(`
+    SELECT x.pedido_id, x.movel_codigo, x.entregue, c.id, c.entregador, c.chegou_em IS NULL AS na_rua
+    FROM carrada_itens x JOIN carradas c ON c.id = x.carrada_id
+    WHERE c.desfeita_em IS NULL
+    ORDER BY c.id`).all()
+    .map(({ pedido_id, movel_codigo, ...c }) => [`${pedido_id}-${movel_codigo}`, c]));
+  return ids.map(({ id }) => {
+    const p = vendas.pedido(id);
+    for (const i of p.itens) i.carrada = carradas.get(`${id}-${i.codigo}`) ?? null;
+    return p;
+  });
 }
 
 // Relatório completo para entregar ao dono do bazar: o resumo, cada venda paga e tudo o que sobrou.
@@ -210,7 +222,7 @@ export function vendasCsv(db) {
   }
   const linhas = db.prepare(`
     SELECT p.id, p.pago_em, v.nome AS vendedor, c.nome AS caixa, p.cliente_nome, p.telefone, ci.nome AS cidade,
-           p.bairro, p.rua, p.numero, p.complemento, p.observacao, p.entregue,
+           p.bairro, p.rua, p.numero, p.complemento, p.observacao, i.entregue_em,
            i.movel_codigo, t.nome AS tipo, m.descricao, i.preco_centavos
     FROM pedidos p
     JOIN itens i ON i.pedido_id = p.id
@@ -226,7 +238,7 @@ export function vendasCsv(db) {
   const corpo = linhas.map((l) => [
     l.id, new Date(l.pago_em).toLocaleString('pt-BR'), l.vendedor, l.caixa, l.cliente_nome, l.telefone, l.cidade, l.bairro,
     l.rua, l.numero, l.complemento, l.observacao, codigoFmt(l.movel_codigo), l.tipo, l.descricao, valorBr(l.preco_centavos),
-    (pagamentos.get(l.id) ?? []).join(' + '), l.entregue ? 'Sim' : 'Não',
+    (pagamentos.get(l.id) ?? []).join(' + '), l.entregue_em ? 'Sim' : 'Não',
   ]);
   return '﻿' + [cabecalho, ...corpo].map((linha) => linha.map(celula).join(';')).join('\r\n');
 }

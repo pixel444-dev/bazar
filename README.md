@@ -11,16 +11,16 @@ O que ele resolve:
 - **Controle do caixa.** Cada pagamento é registrado como dinheiro, Pix, cartão, **pagamento na entrega** ou
   **pagar depois** (pode dividir), com cálculo de troco e foto opcional do comprovante Pix.
 - **Romaneio de entrega** em A4, agrupado por cidade e bairro, com a lista do que carregar no caminhão.
-  Dá para imprimir só alguns clientes: em *Admin → Entregas*, toque em **Romaneio** nos clientes que vão
-  na viagem (ou em *Marcar a cidade toda*) e depois em *Imprimir romaneio de N clientes*. Na própria tela
-  do romaneio também dá para tirar ou pôr clientes. Só os marcados saem no papel, e a lista do caminhão
-  conta só eles. Em *Entregas*, a caixinha da esquerda continua sendo a de **entregue**.
+  Ele sai sozinho quando o caminhão é carregado na tela **Entregas**. Para uma lista
+  avulsa, use *Imprimir a lista de quem está esperando*, no fim dessa tela: só os clientes marcados saem no papel.
+- **Carrada do caminhão**: registra quais móveis saíram e com qual entregador, e na volta dá baixa em
+  todos de uma vez (veja *Depois do bazar*).
 - **Ficha para pregar no móvel**: meia folha A4 por móvel (duas por folha, é só recortar), com o número
   da etiqueta bem grande, nome, telefone e endereço. O número do pedido sai pequeno, na faixa de aviso,
   para ninguém confundir e colar no móvel errado. Os avisos têm cor: **vermelho** = não pago (ou a cobrar
   na entrega), **azul** = cliente com mais de um móvel (com o nome e o código dos outros), **preto** =
   venda única. Imprima em cores. Sai pelo botão
-  *Imprimir ficha para o móvel* no caixa (pedido pago) ou pelo botão *Ficha* em *Admin → Entregas*.
+  *Imprimir ficha para o móvel* no caixa (pedido pago) ou por *Imprimir ficha* na tela *Entregas*.
 
 ## Como ligar
 
@@ -124,7 +124,7 @@ navegador do caixa.
   Quando o cliente voltar, o caixa acha o pedido no filtro **Pagar depois** (ou pelo número, nome ou telefone),
   digita quanto ele está pagando e clica em *Confirmar recebimento*. Se pagar só uma parte, o resto vai no
   campo *Continua para depois*. O valor recebido entra no fechamento de quem recebeu, na hora em que recebeu.
-  O romaneio e a aba *Entregas* avisam quando o cliente ainda não pagou.
+  O romaneio e a tela *Entregas* avisam quando o cliente ainda não pagou.
 - **Fechamento:** aba *Fechamento do caixa* mostra dinheiro / Pix / cartão / na entrega / depois de cada caixa.
   Os valores "na entrega" e "depois" não estão na gaveta: são o que os entregadores vão cobrar e o que os
   clientes ainda vão pagar no caixa.
@@ -149,9 +149,24 @@ seguintes. Ele também é compacto (letra normal, linhas juntas) para gastar pou
 
 ## Depois do bazar
 
-- *Entregas:* marque cada pedido entregue. *Imprimir romaneio* gera a folha A4 para o motorista.
-  Nos pedidos com pagamento na entrega, o sistema pergunta se o entregador recebeu o valor antes de marcar;
-  o painel mostra quanto ainda falta cobrar.
+A tela **Entregas** (menu de cima, só para o administrador) tem três passos:
+
+1. **Carregar caminhão:** digite o número do móvel e aperte Enter, ou toque em *Pôr no caminhão*. A pesquisa
+   também aceita número do pedido (`#10`) e nome, e mostra logo abaixo quem mais espera entrega no mesmo
+   bairro e na mesma cidade. Cada móvel tem uma
+   caixinha: **desmarque o que não subiu**, e ele fica esperando a próxima viagem (digitando o número do móvel, só
+   aquele entra). Escolha o entregador e clique em *Caminhão saiu*: a folha do romaneio já abre
+   para imprimir. A carga fica guardada no aparelho se a página for fechada no meio.
+2. **Na rua:** quando o caminhão voltar, confira com a folha, desmarque só o móvel que não foi entregue e clique em
+   *Caminhão voltou*. Todos os outros ficam como entregues de uma vez, e a tela diz quanto receber do
+   entregador. *Mudar carga* põe ou tira cliente, troca o entregador ou cancela a saída.
+3. **Entregues:** quem levou o quê e quando. Se a baixa foi errada, *Não recebeu* devolve aquele móvel para a lista.
+
+O pedido só conta como entregue quando o último móvel chega. No **pagamento na entrega**, o entregador cobra
+o valor todo na **primeira viagem** do pedido; nas outras a folha avisa *Não cobrar*.
+
+Cliente que veio buscar: *Já recebeu*, embaixo do nome dele em *Carregar caminhão*.
+
 - *Painel → Relatório de vendas (PDF)* abre o relatório em A4 para entregar ao dono do bazar: total vendido,
   formas de pagamento, fechamento de cada caixa, desempenho de cada vendedor, vendas por tipo, a lista de
   pedidos e os móveis que sobraram. Clique em *Salvar PDF / Imprimir* e escolha **Salvar como PDF** em *Destino*.
@@ -178,4 +193,5 @@ seguintes. Ele também é compacto (letra normal, linhas juntas) para gastar pou
   porta 3100, dados de exemplo criados na primeira vez e cookie de login próprio (`sid_treino`). Ela se
   recusa a abrir a pasta `data\`.
 - Código: `src/vendas.js` (reserva, pagamento, expiração), `src/catalogo.js` (móveis e cadastros),
+  `src/carradas.js` (caminhão de entrega),
   `src/app.js` (rotas HTTP), `public/` (telas).

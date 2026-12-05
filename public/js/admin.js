@@ -1,6 +1,6 @@
 import {
   api, aviso, esc, reais, codigo, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, lerFormulario,
-  seloMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, ROTULO_PAPEL, aReceberNaEntrega, faltaPagar,
+  seloMovel, paraCentavos, centavosParaTexto, ROTULO_PAPEL,
   diaHoje, nomeDia, botoesDias,
 } from './comum.js';
 
@@ -132,7 +132,7 @@ async function carregarPainel() {
         <h2>Relatórios</h2>
         <div class="grupo-botoes">
           <a class="botao primario" href="/imprimir/relatorio.html" target="_blank">Relatório de vendas (PDF)</a>
-          <a class="botao primario" href="/imprimir/romaneio.html" target="_blank">Romaneio de entrega</a>
+          <a class="botao primario" href="/entregas.html">Entregas e romaneio</a>
           <a class="botao secundario" href="/api/relatorios/vendas.csv">Planilha de vendas (Excel)</a>
         </div>
         <p class="dica" style="margin-top:12px">Último backup: ${backup ? dataHora(backup.quando) : 'ainda não feito'}
@@ -285,134 +285,6 @@ $('#tabela-moveis').addEventListener('click', (e) => {
   formRapido.scrollIntoView({ behavior: 'smooth' });
 });
 
-// ---------- Entregas ----------
-
-// Pedidos marcados para sair no romaneio. Vazio = o romaneio sai com todos, como sempre.
-const paraRomaneio = new Set();
-let entregasNaTela = [];
-
-function atualizarBotaoRomaneio() {
-  const link = $('#imprimir-romaneio');
-  const marcados = entregasNaTela.filter((p) => paraRomaneio.has(p.id));
-  $('#limpar-romaneio').hidden = !marcados.length;
-  if (!marcados.length) {
-    link.href = '/imprimir/romaneio.html';
-    link.textContent = 'Imprimir romaneio (A4)';
-    return;
-  }
-  // Pedido já entregue só aparece no romaneio com "incluir já entregues".
-  const comEntregues = marcados.some((p) => p.entregue) ? '&todos=1' : '';
-  link.href = `/imprimir/romaneio.html?pedidos=${marcados.map((p) => p.id).join(',')}${comEntregues}`;
-  link.textContent = `Imprimir romaneio de ${marcados.length} ${marcados.length === 1 ? 'cliente' : 'clientes'} (A4)`;
-}
-
-function marcarRomaneio(ids, marcar) {
-  for (const id of ids) {
-    if (marcar) paraRomaneio.add(id); else paraRomaneio.delete(id);
-    const linha = $('#lista-entregas').querySelector(`[data-linha="${id}"]`);
-    linha?.classList.toggle('no-romaneio', marcar);
-    const caixa = linha?.querySelector('[data-romaneio]');
-    if (caixa) caixa.checked = marcar;
-  }
-  atualizarBotaoRomaneio();
-}
-
-const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
-// Número (ex.: 47, 047, #35) acha o pedido com esse nº ou o móvel com esse código.
-// Texto acha pelo nome do cliente, sem ligar para acento ou maiúscula.
-function combinaBusca(p, busca) {
-  const termo = busca.trim().replace(/^#/, '');
-  if (!termo) return true;
-  if (/^\d+$/.test(termo)) {
-    const n = Number(termo);
-    return p.id === n || p.itens.some((i) => i.codigo === n);
-  }
-  return semAcento(p.cliente_nome).includes(semAcento(termo));
-}
-
-async function carregarEntregas() {
-  const todos = $('#mostrar-entregues').checked;
-  entregasNaTela = await api('GET', `/api/relatorios/romaneio?pendentes=${todos ? 0 : 1}`);
-  atualizarBotaoRomaneio();
-  mostrarEntregas();
-}
-
-function mostrarEntregas() {
-  const todos = $('#mostrar-entregues').checked;
-  const busca = $('#busca-entregas').value;
-  const lista = entregasNaTela.filter((p) => combinaBusca(p, busca));
-  if (!entregasNaTela.length) {
-    $('#lista-entregas').innerHTML = `<p class="vazio">${todos ? 'Nenhum pedido pago ainda.' : 'Nenhuma entrega pendente.'}</p>`;
-    return;
-  }
-  if (!lista.length) {
-    $('#lista-entregas').innerHTML = `<p class="vazio">Nada encontrado para "${esc(busca.trim())}".${todos ? '' : ' Se já foi entregue, marque "Mostrar já entregues".'}</p>`;
-    return;
-  }
-  const grupos = new Map();
-  for (const p of lista) {
-    const chave = p.cidade_nome ?? 'Sem cidade';
-    if (!grupos.has(chave)) grupos.set(chave, []);
-    grupos.get(chave).push(p);
-  }
-  $('#lista-entregas').innerHTML = [...grupos].map(([cidade, pedidos]) => `
-    <div class="grupo-cidade">
-      <h3>${esc(cidade)} <small>(${pedidos.length})</small><button type="button" class="botao pequeno secundario" data-romaneio-cidade="${pedidos.map((p) => p.id).join(',')}">Marcar a cidade toda no romaneio</button></h3>
-      ${pedidos.map((p) => `
-        <div class="entrega${paraRomaneio.has(p.id) ? ' no-romaneio' : ''}" data-linha="${p.id}">
-          <label class="marca-entregue"><input type="checkbox" data-entrega="${p.id}" data-cobrar="${aReceberNaEntrega(p)}" data-falta="${faltaPagar(p)}" ${p.entregue ? 'checked' : ''} aria-label="Pedido #${p.id} entregue">Entregue</label>
-          <div class="info">
-            <div class="linha-topo"><strong>#${p.id} · ${esc(p.cliente_nome)}</strong><span class="acoes-entrega">${esc(telefoneFmt(p.telefone))}
-              <label class="botao pequeno secundario marca-romaneio"><input type="checkbox" data-romaneio="${p.id}" ${paraRomaneio.has(p.id) ? 'checked' : ''}>Romaneio</label>
-              <a class="botao pequeno secundario" href="/imprimir/ficha.html?pedido=${p.id}&auto=1" target="_blank">Ficha</a></span></div>
-            <div>${esc(enderecoFmt(p))}</div>
-            <div class="suave">${p.itens.map((i) => `${codigo(i.codigo)} ${esc(i.tipo_nome)}`).join(' · ')}</div>
-            ${p.observacao ? `<div class="suave">Obs.: ${esc(p.observacao)}</div>` : ''}
-            ${aReceberNaEntrega(p) ? `<div class="mensagem alerta" style="margin:6px 0 0">${p.entregue ? 'Recebido na entrega' : 'Cobrar na entrega'}: ${reais(aReceberNaEntrega(p))}</div>` : ''}
-            ${faltaPagar(p) ? `<div class="mensagem alerta" style="margin:6px 0 0">Ainda não pagou (pagar depois): ${reais(faltaPagar(p))}</div>` : ''}
-          </div>
-        </div>`).join('')}
-    </div>`).join('');
-}
-
-$('#mostrar-entregues').addEventListener('change', () => carregarEntregas());
-$('#busca-entregas').addEventListener('input', () => mostrarEntregas());
-$('#limpar-romaneio').addEventListener('click', () => marcarRomaneio([...paraRomaneio], false));
-$('#lista-entregas').addEventListener('click', (e) => {
-  const cidade = e.target.closest('[data-romaneio-cidade]');
-  if (!cidade) return;
-  const ids = cidade.dataset.romaneioCidade.split(',').map(Number);
-  // Se a cidade toda já está marcada, o mesmo botão desmarca.
-  marcarRomaneio(ids, !ids.every((id) => paraRomaneio.has(id)));
-});
-$('#lista-entregas').addEventListener('change', async (e) => {
-  const romaneio = e.target.closest('[data-romaneio]');
-  if (romaneio) {
-    marcarRomaneio([Number(romaneio.dataset.romaneio)], romaneio.checked);
-    return;
-  }
-  const caixa = e.target.closest('[data-entrega]');
-  if (!caixa) return;
-  const cobrar = caixa.dataset.cobrar && Number(caixa.dataset.cobrar);
-  const falta = Number(caixa.dataset.falta);
-  if (caixa.checked && falta && !confirm(`O cliente do pedido #${caixa.dataset.entrega} ficou de pagar depois e ainda deve ${reais(falta)} no caixa. Marcar como entregue mesmo assim?`)) {
-    caixa.checked = false;
-    return;
-  }
-  if (caixa.checked && cobrar && !confirm(`O entregador recebeu ${reais(cobrar)} do cliente do pedido #${caixa.dataset.entrega}?`)) {
-    caixa.checked = false;
-    return;
-  }
-  try {
-    await api('POST', `/api/pedidos/${caixa.dataset.entrega}/entrega`, { entregue: caixa.checked });
-    aviso(caixa.checked ? `Pedido #${caixa.dataset.entrega} entregue.` : 'Entrega desmarcada.', 'ok', 2000);
-  } catch (erro) {
-    caixa.checked = !caixa.checked;
-    aviso(erro.message, 'erro');
-  }
-});
-
 // ---------- Equipe, cidades e tipos ----------
 
 async function carregarCadastros() {
@@ -551,7 +423,7 @@ $('#recomecar-treino').addEventListener('click', async (e) => {
 
 // ---------- Abas e atualização ----------
 
-const CARREGAR = { painel: carregarPainel, moveis: carregarMoveis, entregas: carregarEntregas, cadastros: carregarCadastros, config: carregarConfig };
+const CARREGAR = { painel: carregarPainel, moveis: carregarMoveis, cadastros: carregarCadastros, config: carregarConfig };
 
 async function carregarAba(nome) {
   try {
@@ -568,6 +440,6 @@ ativarAbas((nome) => {
 
 // Só atualiza sozinho o que não tem formulário sendo digitado.
 ouvirMudancas(() => {
-  if (aba === 'painel' || aba === 'entregas') carregarAba(aba);
+  if (aba === 'painel') carregarAba(aba);
   else if (aba === 'moveis') carregarListaMoveis().catch(() => {});
 });

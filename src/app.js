@@ -9,6 +9,7 @@ import * as relatorios from './relatorios.js';
 import { criarBackup } from './backup.js';
 import { criarChamados } from './chamados.js';
 import { criarSangrias } from './sangrias.js';
+import { criarCarradas } from './carradas.js';
 import * as cupom from './cupom.js';
 import { enderecosLocais, textoWifi } from './rede.js';
 import { popularTreinamento, recomecarTreinamento, precisaPopular } from './treinamento.js';
@@ -68,6 +69,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   const estaConectado = (usuarioId) => [...ouvintes.values()].includes(usuarioId);
   const catalogo = criarCatalogo(db, aoMudar);
   const sangrias = criarSangrias(db, aoMudar);
+  const carradas = criarCarradas(db, vendas, aoMudar);
   // O treino nunca copia para o pendrive: o bazar_ULTIMO.db de lá é o backup do banco de verdade.
   const backup = criarBackup(db, pastaDados, () => (treinamento ? '' : lerConfig(db).backup_pasta));
   if (treinamento && precisaPopular(db)) popularTreinamento(db, vendas);
@@ -202,7 +204,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
     if (!config.impressora_cupom) throw new ErroHttp(400, 'Nenhuma impressora de cupom configurada. Veja em Configurações.');
     await cupom.imprimir(config.impressora_cupom, cupom.montarCupom(vendas.exigirPedido(params.id), config));
   });
-  rota('POST', '/api/pedidos/:id/entrega', ADMIN, ({ usuario, params, corpo }) => vendas.marcarEntrega(usuario, params.id, Boolean(corpo.entregue)));
+  rota('POST', '/api/pedidos/:id/entrega', ADMIN, ({ usuario, params, corpo }) => vendas.marcarEntrega(usuario, params.id, Boolean(corpo.entregue), corpo.moveis));
 
   rota('POST', '/api/pedidos/:id/comprovantes', CAIXA, ({ usuario, params, corpo }) => {
     const p = vendas.exigirPedido(params.id);
@@ -251,6 +253,14 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
     if (!config.impressora_cupom) throw new ErroHttp(400, 'Nenhuma impressora de cupom configurada. Veja em Configurações.');
     await cupom.imprimir(config.impressora_cupom, cupom.montarSangria(sangrias.exigir(params.id), config));
   });
+
+  // Carradas: o que saiu no caminhão, com qual entregador, e a conferência na volta
+  rota('GET', '/api/carradas', ADMIN, () => carradas.listar());
+  rota('POST', '/api/carradas', ADMIN, ({ usuario, corpo }) => carradas.criar(usuario, corpo));
+  rota('GET', '/api/carradas/:id', ADMIN, ({ params }) => carradas.comPedidos(params.id));
+  rota('PUT', '/api/carradas/:id', ADMIN, ({ usuario, params, corpo }) => carradas.alterar(usuario, params.id, corpo));
+  rota('POST', '/api/carradas/:id/chegada', ADMIN, ({ usuario, params, corpo }) => carradas.chegada(usuario, params.id, corpo));
+  rota('POST', '/api/carradas/:id/desfazer', ADMIN, ({ usuario, params }) => carradas.desfazer(usuario, params.id));
 
   // Relatórios
   rota('GET', '/api/relatorios/resumo', CAIXA, ({ query }) => {

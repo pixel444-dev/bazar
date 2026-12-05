@@ -92,7 +92,7 @@
     const pagamento = depois
       ? `<div class="aviso vermelho"><span>⚠ NÃO PAGO <small>confirme no caixa antes de entregar</small></span><span>${reais(depois)}</span></div>`
       : naEntrega
-        ? `<div class="aviso vermelho"><span>⚠ COBRAR NA ENTREGA <small>${p.itens.length > 1 ? 'valor do pedido todo, não por móvel' : ''}</small></span><span>${reais(naEntrega)}</span></div>`
+        ? `<div class="aviso vermelho"><span>⚠ COBRAR NA ENTREGA <small>${p.itens.length > 1 ? 'valor do pedido todo, só na primeira entrega' : ''}</small></span><span>${reais(naEntrega)}</span></div>`
         : p.status === 'pago'
           ? '<div class="aviso pago"><span>✓ PAGO · nada a cobrar na entrega</span></div>'
           : '<div class="aviso vermelho"><span>⚠ NÃO PAGO</span></div>';
