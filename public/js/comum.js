@@ -340,7 +340,7 @@ export function camposCliente(cidades, v = {}) {
   }
   return `
     <label>Nome do cliente
-      <input name="cliente_nome" required autocomplete="off" autocapitalize="words" value="${val('cliente_nome')}">
+      <input name="cliente_nome" maxlength="100" required autocomplete="off" autocapitalize="words" value="${val('cliente_nome')}">
     </label>
     <label>Telefone com DDD
       <input name="telefone" type="tel" inputmode="tel" data-mascara="telefone" required autocomplete="off" placeholder="(88) 9-8765-4321" value="${esc(telefoneFmt(v.telefone))}">
@@ -352,21 +352,21 @@ export function camposCliente(cidades, v = {}) {
       </select>
     </label>
     <label>Bairro
-      <input name="bairro" required autocomplete="off" autocapitalize="words" value="${val('bairro')}">
+      <input name="bairro" maxlength="80" required autocomplete="off" autocapitalize="words" value="${val('bairro')}">
     </label>
     <div class="duas-colunas">
       <label>Rua
-        <input name="rua" required autocomplete="off" autocapitalize="words" value="${val('rua')}">
+        <input name="rua" maxlength="120" required autocomplete="off" autocapitalize="words" value="${val('rua')}">
       </label>
       <label class="estreito">Número
-        <input name="numero" required autocomplete="off" value="${val('numero')}">
+        <input name="numero" maxlength="20" required autocomplete="off" value="${val('numero')}">
       </label>
     </div>
     <label>Complemento / ponto de referência
-      <input name="complemento" autocomplete="off" value="${val('complemento')}">
+      <input name="complemento" maxlength="150" autocomplete="off" value="${val('complemento')}">
     </label>
     <label>Observação para a entrega
-      <textarea name="observacao" rows="2">${val('observacao')}</textarea>
+      <textarea name="observacao" rows="2" maxlength="500">${val('observacao')}</textarea>
     </label>`;
 }
 

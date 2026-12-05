@@ -12,6 +12,14 @@ export const codigoFmt = (n) => String(n).padStart(3, '0');
 
 export const texto = (v) => String(v ?? '').trim();
 
+// Um texto enorme colado por engano num campo ia junto em toda lista e todo relatório
+// e deixava as telas pesadas para todos os celulares; aqui ele vira uma mensagem clara.
+export function textoCurto(v, maximo, rotulo) {
+  const t = texto(v);
+  if (t.length > maximo) throw new ErroHttp(400, `${rotulo} muito longo (até ${maximo} letras).`);
+  return t;
+}
+
 // Converte erros de restrição do SQLite em mensagens que o usuário entende.
 export function traduzirErroBanco(e) {
   const msg = String(e?.message ?? '');

@@ -1,9 +1,20 @@
-import { ErroHttp, codigoFmt, texto } from './util.js';
+import { ErroHttp, codigoFmt, texto, textoCurto } from './util.js';
 import { transacao, lerConfig, buscarMovel, SQL_MOVEL } from './db.js';
 import { hashPin } from './seguranca.js';
 
 const PAPEIS = ['vendedor', 'caixa', 'admin'];
 const CHAVES_CONFIG = ['nome_evento', 'reserva_minutos', 'backup_pasta', 'wifi_nome', 'wifi_senha', 'impressora_cupom', 'telefone_loja'];
+// O nome do evento vai em toda tela, etiqueta e comprovante. No Wi-Fi, 32 e 63 são os máximos
+// do próprio padrão. Os mesmos limites estão no maxlength dos campos (public/admin.html).
+const LIMITES_CONFIG = {
+  nome_evento: [80, 'Nome do evento'],
+  reserva_minutos: [10, 'Tempo de reserva'],
+  backup_pasta: [260, 'Pasta do backup'],
+  wifi_nome: [32, 'Nome da rede'],
+  wifi_senha: [63, 'Senha da rede'],
+  impressora_cupom: [200, 'Nome da impressora'],
+  telefone_loja: [40, 'Telefone da loja'],
+};
 const MAX_FAIXA = 2000;
 // Cinco dígitos cabem na etiqueta. Também impede números tão grandes que `codigo++` deixa
 // de mudar o valor (acima de 2^53), o que prenderia o cadastro em lote num laço sem fim.
@@ -266,7 +277,8 @@ export function criarCatalogo(db, aoMudar = () => {}) {
   function salvarConfig(dados) {
     for (const chave of CHAVES_CONFIG) {
       if (dados[chave] === undefined) continue;
-      const valor = texto(dados[chave]);
+      const [maximo, rotulo] = LIMITES_CONFIG[chave];
+      const valor = textoCurto(dados[chave], maximo, rotulo);
       if (chave === 'nome_evento' && !valor) throw new ErroHttp(400, 'Informe o nome do evento.');
       if (chave === 'reserva_minutos') {
         const n = Number(valor);

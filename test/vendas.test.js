@@ -480,13 +480,48 @@ test('caixa chama o vendedor e o vendedor responde que está indo', async () => 
   assert.equal((await carla.req('POST', '/api/chamados', { vendedor_id: 99999 })).status, 404);
 });
 
+test('texto enorme colado num campo vira mensagem em vez de pesar em toda tela', async () => {
+  ok(await ana.req('POST', '/api/rascunho/itens', { codigo: 4 }));
+  const enorme = await ana.req('POST', '/api/rascunho/finalizar', { ...dadosCliente(cidadeId), observacao: 'x'.repeat(5_000_000) });
+  assert.equal(enorme.status, 400);
+  assert.match(enorme.dados.erro, /Observação muito longo/);
+  const p = ok(await ana.req('POST', '/api/rascunho/finalizar', { ...dadosCliente(cidadeId), observacao: 'x'.repeat(500) }));
+  assert.equal(p.observacao.length, 500);
+  assert.equal((await ana.req('PUT', `/api/pedidos/${p.id}/cliente`, { ...dadosCliente(cidadeId), cliente_nome: 'y'.repeat(101) })).status, 400);
+  ok(await ana.req('POST', `/api/pedidos/${p.id}/cancelar`));
+
+  const evento = await admin.req('PUT', '/api/admin/config', { nome_evento: 'z'.repeat(2_000_000) });
+  assert.equal(evento.status, 400);
+  assert.match(evento.dados.erro, /Nome do evento muito longo/);
+  assert.equal((await admin.req('PUT', '/api/admin/config', { wifi_senha: 's'.repeat(64) })).status, 400);
+  assert.notEqual(ok(await admin.req('GET', '/api/admin/config')).nome_evento.length, 2_000_000);
+});
+
+test('filtro de quantidade com fração ou negativo não vira "Erro interno"', async () => {
+  for (const limite of ['0.5', '-1', 'abc', '1e400']) {
+    const r = await carla.req('GET', `/api/pedidos?limite=${limite}`);
+    assert.equal(r.status, 200, `limite=${limite}: ${JSON.stringify(r.dados)}`);
+  }
+  assert.equal(ok(await carla.req('GET', '/api/pedidos?limite=-1&status=pago,cancelado,expirado')).length > 0, true);
+  assert.equal(ok(await carla.req('GET', '/api/pedidos?limite=1&status=pago,cancelado,expirado')).length, 1);
+});
+
+test('vários logins certos ao mesmo tempo entram todos, sem cair no bloqueio de PIN errado', async () => {
+  const { dados } = await cliente().req('GET', '/api/login/usuarios');
+  const anaId = dados.usuarios.find((u) => u.nome === 'Ana').id;
+  const logins = await Promise.all(Array.from({ length: 12 }, () => cliente().req('POST', '/api/login', { usuario_id: anaId, pin: '1111' })));
+  assert.deepEqual(logins.map((r) => r.status), Array(12).fill(200));
+});
+
 // Fica por último: bloqueia novos logins deste endereço por 30 s.
 test('muitos PINs errados seguidos fazem esperar antes de tentar de novo', async () => {
   const intruso = cliente();
   await intruso.login('Ana', '1111');
   const { dados } = await intruso.req('GET', '/api/login/usuarios');
   const anaId = dados.usuarios.find((u) => u.nome === 'Ana').id;
-  for (let i = 0; i < 5; i++) assert.equal((await intruso.req('POST', '/api/login', { usuario_id: anaId, pin: '9999' })).status, 400);
+  // Mandadas todas juntas: a conferência do PIN é assíncrona, e mesmo assim só 5 podem ser tentadas.
+  const tentativas = await Promise.all(Array.from({ length: 12 }, () => intruso.req('POST', '/api/login', { usuario_id: anaId, pin: '9999' })));
+  assert.deepEqual(tentativas.map((r) => r.status).sort(), [...Array(5).fill(400), ...Array(7).fill(429)]);
   const bloqueado = await intruso.req('POST', '/api/login', { usuario_id: anaId, pin: '1111' });
   assert.equal(bloqueado.status, 429);
   assert.match(bloqueado.dados.erro, /Espere \d+ segundos/);

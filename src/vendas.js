@@ -1,9 +1,11 @@
-import { ErroHttp, reais, codigoFmt, texto } from './util.js';
+import { ErroHttp, reais, codigoFmt, texto, textoCurto } from './util.js';
 import { transacao, lerConfig, buscarMovel } from './db.js';
 
 // 'entrega': o cliente paga ao entregador quando recebe o móvel.
 // 'depois': o móvel fica separado para o cliente, que volta para pagar no caixa (ver receberDepois).
 export const FORMAS = ['dinheiro', 'pix', 'cartao', 'entrega', 'depois'];
+// Os mesmos limites estão no maxlength dos campos (public/js/comum.js).
+const LIMITES_CLIENTE = { cliente_nome: 100, bairro: 80, rua: 120, numero: 20, complemento: 150, observacao: 500 };
 const TROCO_MAXIMO = 10_000_000; // R$ 100.000,00
 
 const ROTULO = {
@@ -179,14 +181,14 @@ export function criarVendas(db, aoMudar = () => {}) {
 
   function validarCliente(dados) {
     const c = {
-      cliente_nome: texto(dados.cliente_nome),
-      telefone: texto(dados.telefone).replace(/\D/g, ''),
+      cliente_nome: textoCurto(dados.cliente_nome, LIMITES_CLIENTE.cliente_nome, 'Nome do cliente'),
+      telefone: textoCurto(dados.telefone, 30, 'Telefone').replace(/\D/g, ''),
       cidade_id: Number(dados.cidade_id) || null,
-      bairro: texto(dados.bairro),
-      rua: texto(dados.rua),
-      numero: texto(dados.numero),
-      complemento: texto(dados.complemento),
-      observacao: texto(dados.observacao),
+      bairro: textoCurto(dados.bairro, LIMITES_CLIENTE.bairro, 'Bairro'),
+      rua: textoCurto(dados.rua, LIMITES_CLIENTE.rua, 'Rua'),
+      numero: textoCurto(dados.numero, LIMITES_CLIENTE.numero, 'Número'),
+      complemento: textoCurto(dados.complemento, LIMITES_CLIENTE.complemento, 'Complemento'),
+      observacao: textoCurto(dados.observacao, LIMITES_CLIENTE.observacao, 'Observação'),
     };
     const faltando = [];
     if (!c.cliente_nome) faltando.push('nome do cliente');
@@ -421,7 +423,8 @@ export function criarVendas(db, aoMudar = () => {}) {
         args.push(`%${busca}%`);
       }
     }
-    const limite = Math.min(Number(filtro.limite) || 300, 2000);
+    // O SQLite recusa LIMIT com fração ("datatype mismatch") e trata negativo como "sem limite".
+    const limite = Math.min(Math.max(Math.trunc(Number(filtro.limite)) || 300, 1), 2000);
     return db.prepare(`
       SELECT p.id, p.status, p.cliente_nome, p.telefone, p.bairro, ci.nome AS cidade_nome, v.nome AS vendedor_nome,
              p.criado_em, p.finalizado_em, p.expira_em, p.pago_em, p.entregue,

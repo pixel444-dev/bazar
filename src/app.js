@@ -92,13 +92,24 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   // A cada 5 PINs errados do mesmo aparelho, espera 30 s. Sem isso dá para testar os 10 mil
   // PINs de 4 dígitos em minutos, e cada tentativa ocupa a central (o scrypt é lento de propósito).
   const errosDeLogin = new Map();
-  rota('POST', '/api/login', null, ({ req, corpo, res }) => {
-    const ip = req.socket.remoteAddress ?? '';
+  // A conferência do PIN é assíncrona (não para a central). Os logins de um mesmo aparelho vão
+  // para uma fila, um por vez: senão 30 tentativas mandadas juntas passariam todas pela trava
+  // antes de a primeira terminar e o bloqueio não valeria.
+  const filaDeLogin = new Map();
+  rota('POST', '/api/login', null, (args) => {
+    const ip = args.req.socket.remoteAddress ?? '';
+    const tentativa = (filaDeLogin.get(ip) ?? Promise.resolve()).then(() => entrar(ip, args));
+    const elo = tentativa.catch(() => {});
+    filaDeLogin.set(ip, elo);
+    elo.then(() => { if (filaDeLogin.get(ip) === elo) filaDeLogin.delete(ip); });
+    return tentativa;
+  });
+  async function entrar(ip, { corpo, res }) {
     const erros = errosDeLogin.get(ip);
     const espera = Math.ceil(((erros?.bloqueadoAte ?? 0) - Date.now()) / 1000);
     if (espera > 0) throw new ErroHttp(429, `Muitos PINs errados. Espere ${espera} segundos e tente de novo.`);
     const u = db.prepare('SELECT * FROM usuarios WHERE id = ? AND ativo = 1').get(Number(corpo.usuario_id));
-    if (!u || !conferePin(corpo.pin, u.pin)) {
+    if (!u || !(await conferePin(corpo.pin, u.pin))) {
       const n = (erros?.n ?? 0) + 1;
       errosDeLogin.set(ip, { n, bloqueadoAte: n % 5 === 0 ? Date.now() + 30_000 : 0 });
       throw new ErroHttp(400, 'PIN incorreto.');
@@ -108,7 +119,7 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
     db.prepare('INSERT INTO sessoes (token, usuario_id, criado_em) VALUES (?, ?, ?)').run(token, u.id, Date.now());
     res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${DURACAO_SESSAO_MS / 1000}`);
     return { id: u.id, nome: u.nome, papel: u.papel };
-  });
+  }
 
   rota('POST', '/api/logout', TODOS, ({ req, res }) => {
     db.prepare('DELETE FROM sessoes WHERE token = ?').run(lerCookies(req)[COOKIE] ?? '');
@@ -418,6 +429,9 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
       if (resultado === SEM_RESPOSTA) return;
       enviarJson(res, 200, resultado === undefined ? { ok: true } : resultado);
     } catch (e) {
+      // O celular perdeu o Wi-Fi no meio do envio (ex.: foto do Pix): não há a quem responder,
+      // e o erro técnico na janela preta só assustava quem estivesse olhando.
+      if (e?.code === 'ECONNRESET') return;
       const erro = e instanceof ErroHttp ? e : traduzirErroBanco(e);
       if (erro) return enviarJson(res, erro.status, { erro: erro.message });
       console.error(e);
