@@ -391,6 +391,25 @@ p .conf-numero { display: inline; font-size: 1.6rem; }
   .caminhao.aberto .caminhao-corpo { display: block; }
 }
 
+/* ---------- Histórico de vendas ---------- */
+.filtros-vendas { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+.filtros-vendas .filtros { margin: 0; }
+.venda {
+  display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1.3fr) 120px; gap: 4px 12px; align-items: center;
+  margin: 0 -8px; padding: 10px 8px; border-top: 1px solid var(--borda); color: inherit; text-decoration: none;
+}
+.venda:hover { background: var(--fundo); }
+.venda small { display: block; }
+.venda .selos { display: flex; flex-wrap: wrap; gap: 4px; }
+.venda .valor { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  .filtros-vendas { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .venda { grid-template-columns: minmax(0, 1fr) auto; }
+  .venda .quando small { display: inline; }
+  .venda .valor { grid-area: 1 / 2; }
+  .venda .quem, .venda .selos { grid-column: 1 / -1; }
+}
+
 @media print {
   .topo, .abas, #avisos, .nao-imprimir { display: none !important; }
   body { background: #fff; }

@@ -269,7 +269,7 @@ function montarTopo(usuario, titulo, config) {
   const topo = document.getElementById('topo');
   if (!topo) return;
   const links = [];
-  if (usuario.papel !== 'vendedor') links.push(['/vendedor.html', 'Vender'], ['/caixa.html', 'Caixa']);
+  if (usuario.papel !== 'vendedor') links.push(['/vendedor.html', 'Vender'], ['/caixa.html', 'Caixa'], ['/vendas.html', 'Histórico']);
   if (usuario.papel === 'admin') links.push(['/entregas.html', 'Entregas'], ['/admin.html', 'Admin'], ['/conferencia.html', 'Conferir']);
   topo.className = 'topo';
   topo.innerHTML = `

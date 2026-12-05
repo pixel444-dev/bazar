@@ -450,19 +450,26 @@ export function criarVendas(db, aoMudar = () => {}) {
     }
     // O SQLite recusa LIMIT com fração ("datatype mismatch") e trata negativo como "sem limite".
     const limite = Math.min(Math.max(Math.trunc(Number(filtro.limite)) || 300, 1), 2000);
-    return db.prepare(`
+    const lista = db.prepare(`
       SELECT p.id, p.status, p.cliente_nome, p.telefone, p.bairro, ci.nome AS cidade_nome, v.nome AS vendedor_nome,
              p.criado_em, p.finalizado_em, p.expira_em, p.pago_em, p.entregue,
              (SELECT COUNT(*) FROM itens i WHERE i.pedido_id = p.id) AS qtd_itens,
+             (SELECT COUNT(i.entregue_em) FROM itens i WHERE i.pedido_id = p.id) AS qtd_entregues,
              (SELECT COALESCE(SUM(i.preco_centavos), 0) FROM itens i WHERE i.pedido_id = p.id) AS total_centavos,
              (SELECT COALESCE(SUM(pg.valor_centavos), 0) FROM pagamentos pg
-              WHERE pg.pedido_id = p.id AND pg.forma = 'depois') AS falta_pagar_centavos
+              WHERE pg.pedido_id = p.id AND pg.forma = 'depois') AS falta_pagar_centavos,
+             (SELECT json_group_object(forma, total) FROM (
+                SELECT pg.forma, SUM(pg.valor_centavos) AS total FROM pagamentos pg
+                WHERE pg.pedido_id = p.id GROUP BY pg.forma)) AS por_forma
       FROM pedidos p
       JOIN usuarios v ON v.id = p.vendedor_id
       LEFT JOIN cidades ci ON ci.id = p.cidade_id
       WHERE ${onde.length ? onde.join(' AND ') : '1'}
       ORDER BY (p.id = ?) DESC, p.id DESC
       LIMIT ?`).all(...args, ordemExata, limite);
+    // Quanto foi lançado em cada forma de pagamento: { pix: 15000, depois: 5000 }
+    for (const p of lista) p.por_forma = JSON.parse(p.por_forma);
+    return lista;
   }
 
   return {

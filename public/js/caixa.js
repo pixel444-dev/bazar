@@ -679,9 +679,19 @@ async function atualizar() {
   }
 }
 
-ativarAbas((nome) => {
+const mostrarAba = ativarAbas((nome) => {
   aba = nome;
   atualizar();
 });
 ouvirMudancas(atualizar, { chamado: () => carregarChamados().catch(() => {}) });
 $('#busca').focus();
+
+// Veio da tela Histórico, que abre o pedido aqui.
+const pedidoDoLink = Number(new URLSearchParams(location.search).get('pedido'));
+if (pedidoDoLink) {
+  mostrarAba('pedidos');
+  await abrir(pedidoDoLink, true);
+  // No celular o pedido fica embaixo da lista: desce até ele, sem esconder o começo atrás do menu.
+  const { top } = $('#detalhe').getBoundingClientRect();
+  if (top > innerHeight / 2) window.scrollBy(0, top - $('#topo').offsetHeight - 12);
+}

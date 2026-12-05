@@ -129,6 +129,10 @@ navegador do caixa.
   digita quanto ele está pagando e clica em *Confirmar recebimento*. Se pagar só uma parte, o resto vai no
   campo *Continua para depois*. O valor recebido entra no fechamento de quem recebeu, na hora em que recebeu.
   O romaneio e a tela *Entregas* avisam quando o cliente ainda não pagou.
+- **Histórico** (menu de cima, para caixa e administrador): todas as vendas, da mais nova para a mais antiga. Dá para
+  filtrar pelo pagamento (dinheiro, Pix, cartão, pago na entrega ou **não pagas**) e pela entrega, juntando os dois.
+  Venda dividida aparece em cada forma usada, e o total mostra só a parte daquela forma. Toque na venda para abrir no caixa.
+  Pedidos cancelados e expirados não entram.
 - **Fechamento:** aba *Fechamento do caixa* mostra dinheiro / Pix / cartão / na entrega / depois de cada caixa.
   Os valores "na entrega" e "depois" não estão na gaveta: são o que os entregadores vão cobrar e o que os
   clientes ainda vão pagar no caixa.

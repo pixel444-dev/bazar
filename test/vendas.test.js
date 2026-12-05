@@ -296,6 +296,11 @@ test('pagamento na entrega: sai do romaneio para o entregador cobrar e não entr
   assert.equal(r.entregas.a_receber, aCobrar);
   assert.equal(r.entregas.recebido_na_entrega, 0);
 
+  // A tela Histórico filtra por estes campos.
+  const naLista = async () => ok(await carla.req('GET', '/api/pedidos?status=pago,aguardando')).find((x) => x.id === p.id);
+  assert.deepEqual((await naLista()).por_forma, { entrega: aCobrar, pix: 5000 });
+  assert.equal((await naLista()).qtd_entregues, 0);
+
   const noRomaneio = ok(await admin.req('GET', '/api/relatorios/romaneio')).find((x) => x.id === p.id);
   assert.deepEqual(noRomaneio.pagamentos.find((x) => x.forma === 'entrega'), { forma: 'entrega', valor_centavos: aCobrar });
 
@@ -303,6 +308,7 @@ test('pagamento na entrega: sai do romaneio para o entregador cobrar e não entr
   const depois = ok(await admin.req('GET', '/api/relatorios/resumo'));
   assert.equal(depois.entregas.a_receber, 0);
   assert.equal(depois.entregas.recebido_na_entrega, aCobrar);
+  assert.equal((await naLista()).qtd_entregues, 1);
 
   const csv = await admin.req('GET', '/api/relatorios/vendas.csv');
   assert.ok(csv.dados.includes(`Pix 50,00 + Na entrega ${(aCobrar / 100).toFixed(2).replace('.', ',')}`));
