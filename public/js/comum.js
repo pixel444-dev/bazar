@@ -72,6 +72,9 @@ export const recebeuAlgum = (p) => p.itens.some((i) => i.entregue_em);
 // Quanto o cliente que ficou de "pagar depois" ainda tem que pagar no caixa.
 export const faltaPagar = (p) => p.pagamentos.filter((x) => x.forma === 'depois').reduce((s, x) => s + x.valor_centavos, 0);
 
+// Móveis que ainda faltam entregar. Se o pedido todo já foi entregue, devolve todos (para reimprimir).
+export const porEntregar = (p) => (p.entregue ? p.itens : p.itens.filter((i) => !i.entregue_em));
+
 // ---------- Dias de venda ----------
 
 // "2026-12-02" no fuso deste aparelho (o mesmo do computador do bazar).
@@ -163,6 +166,28 @@ export const seloMovel = (status) => `<span class="selo ${status}">${ROTULO_MOVE
 
 export function descricaoMovel(m) {
   return `${esc(m.tipo_nome ?? 'Sem tipo')}${m.descricao ? ` <small>${esc(m.descricao)}</small>` : ''}`;
+}
+
+// ---------- Faixas de etiquetas: [[305, 312], [12, 12]] ----------
+
+export const nomeFaixa = ([de, ate]) => (de === ate ? codigo(de) : `${codigo(de)} a ${codigo(ate)}`);
+
+// "12, 40-45" ou "12 e 40 a 45" → [[12, 12], [40, 45]]
+export function lerFaixas(texto) {
+  const faixas = [...String(texto ?? '').matchAll(/(\d+)(?:\s*(?:-|até|a)\s*(\d+))?/gi)]
+    .map(([, de, ate]) => [de, ate ?? de].map((n) => Math.min(Number(n), 99_999)).sort((x, y) => x - y));
+  return juntarFaixas(faixas);
+}
+
+// Põe em ordem e junta as repetidas ou seguidas: [[5, 6], [1, 4]] → [[1, 6]]
+export function juntarFaixas(faixas) {
+  const juntas = [];
+  for (const [de, ate] of [...faixas].sort((x, y) => x[0] - y[0])) {
+    const ultima = juntas.at(-1);
+    if (ultima && de <= ultima[1] + 1) ultima[1] = Math.max(ultima[1], ate);
+    else juntas.push([de, ate]);
+  }
+  return juntas;
 }
 
 // ---------- Avisos ----------
@@ -418,6 +443,74 @@ window.addEventListener('message', (e) => {
     aviso(`O cupom não imprimiu: ${e.data.erroImpressao} Clique em "${botao}" para tentar de novo.`, 'erro', 10000);
   }
 });
+
+// Folha A4: com a impressora comum configurada, a central imprime a página que está na tela, sem
+// precisar da impressora neste computador. Sem ela, abre a janela de impressão do navegador.
+export async function folhaNaCentral() {
+  try {
+    return Boolean((await api('GET', '/api/config')).folha_na_central);
+  } catch {
+    return false;
+  }
+}
+
+async function paginaPronta() {
+  const copia = document.documentElement.cloneNode(true);
+  // O estilo da tela vai junto, dentro da página: a central não busca nada para montar a folha.
+  for (const link of copia.querySelectorAll('link[rel="stylesheet"]')) {
+    const estilo = document.createElement('style');
+    estilo.textContent = await (await fetch(link.getAttribute('href'))).text();
+    link.replaceWith(estilo);
+  }
+  copia.querySelectorAll('script, link, iframe, .barra, #avisos').forEach((e) => e.remove());
+  return copia.outerHTML;
+}
+
+// `botao` fica travado enquanto imprime, para ninguém mandar a mesma folha duas vezes.
+export async function imprimirFolha(botao) {
+  if (botao?.disabled) return;
+  const texto = botao?.textContent;
+  const mostrar = (t) => { if (botao) botao.textContent = t; };
+  if (botao) botao.disabled = true;
+  try {
+    if (!(await folhaNaCentral())) {
+      window.print();
+      return;
+    }
+    mostrar('Imprimindo…');
+    // Vai como Blob porque montar a folha demora mais que um pedido comum (veja o limite em `api`).
+    const dados = JSON.stringify({ html: await paginaPronta(), titulo: document.title });
+    await api('POST', '/api/imprimir-folha', new Blob([dados], { type: 'application/json' }));
+    mostrar('Enviado para a impressora ✓');
+    await new Promise((r) => setTimeout(r, 2500));
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    mostrar(texto);
+    if (botao) botao.disabled = false;
+  }
+}
+
+// Páginas de impressão: o botão principal imprime na central; o outro abre a janela deste computador
+// (para salvar em PDF ou usar outra impressora) e só aparece quando a central imprime.
+export async function prepararImpressao(botao, { antes = () => true, depois = () => {}, automatico = false } = {}) {
+  const naCentral = await folhaNaCentral();
+  if (naCentral) {
+    const outro = document.createElement('button');
+    outro.textContent = 'Imprimir neste computador / PDF';
+    outro.style.cssText = 'background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6)';
+    outro.addEventListener('click', () => { if (antes()) window.print(); });
+    botao.after(outro);
+  }
+  botao.addEventListener('click', () => { if (antes()) imprimirFolha(botao).then(depois); });
+  if (automatico) {
+    // Recarregar a página não pode gastar outra folha.
+    const url = new URL(location.href);
+    url.searchParams.delete('auto');
+    history.replaceState(null, '', url);
+    setTimeout(() => imprimirFolha(botao), 300);
+  }
+}
 
 export async function reduzirImagem(arquivo, ladoMaximo = 1600) {
   let imagem;

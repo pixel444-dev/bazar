@@ -71,13 +71,13 @@
 </head>
 <body>
   <div class="barra">
-    <button onclick="window.print()">Imprimir</button>
+    <button id="imprimir">Imprimir</button>
     <span id="resumo">Carregando…</span>
     <span>Use a impressora de folha A4 (não a térmica do cupom). Imprima em cores e recorte na linha do meio.</span>
   </div>
   <div id="fichas"></div>
   <script type="module">
-    import { api, esc, reais, codigo, dataHora, telefoneFmt, aReceberNaEntrega, faltaPagar } from '/js/comum.js';
+    import { api, esc, reais, codigo, dataHora, telefoneFmt, aReceberNaEntrega, faltaPagar, porEntregar, prepararImpressao } from '/js/comum.js';
     const q = new URLSearchParams(location.search);
     let p, config;
     try {
@@ -97,9 +97,11 @@
           ? '<div class="aviso pago"><span>✓ PAGO · nada a cobrar na entrega</span></div>'
           : '<div class="aviso vermelho"><span>⚠ NÃO PAGO</span></div>';
 
-    const total = p.itens.length;
+    // Se parte do pedido já foi entregue, só saem as fichas do que falta.
+    const itens = porEntregar(p);
+    const total = itens.length;
     const ficha = (item) => {
-      const outros = p.itens.filter((i) => i !== item);
+      const outros = itens.filter((i) => i !== item);
       return `
       <div class="ficha">
         <div class="topo">
@@ -123,8 +125,8 @@
         ${p.observacao ? `<div class="obs">Obs.: ${esc(p.observacao)}</div>` : ''}
         <div class="avisos">
           ${total > 1
-            ? `<div class="aviso azul"><span>CLIENTE COM ${total} MÓVEIS <small>Pedido #${p.id}</small></span><small>Vai junto: ${outros.map((i) => `${esc(i.tipo_nome ?? 'Sem tipo')}&nbsp;(${codigo(i.codigo)})`).join(', ')}</small></div>`
-            : `<div class="aviso preto"><span>VENDA ÚNICA <small>Pedido #${p.id}</small></span></div>`}
+            ? `<div class="aviso azul"><span>${total < p.itens.length ? `FALTAM ${total} MÓVEIS` : `CLIENTE COM ${total} MÓVEIS`} <small>Pedido #${p.id}</small></span><small>Vai junto: ${outros.map((i) => `${esc(i.tipo_nome ?? 'Sem tipo')}&nbsp;(${codigo(i.codigo)})`).join(', ')}</small></div>`
+            : `<div class="aviso preto"><span>${p.itens.length > 1 ? 'ÚLTIMO MÓVEL DO PEDIDO <small>os outros já foram entregues</small>' : 'VENDA ÚNICA'} <small>Pedido #${p.id}</small></span></div>`}
           ${pagamento}
         </div>
         <div class="rodape">
@@ -135,7 +137,7 @@
     };
 
     // Duas fichas por folha; com número ímpar de móveis, a metade de baixo da última folha fica em branco.
-    const fichas = p.itens.map(ficha);
+    const fichas = itens.map(ficha);
     const folhas = [];
     for (let i = 0; i < fichas.length; i += 2) {
       folhas.push(`<div class="folha">${fichas[i]}${fichas[i + 1] ?? '<div class="ficha vazia"></div>'}</div>`);
@@ -148,7 +150,7 @@
     document.getElementById('resumo').textContent =
       `Pedido #${p.id}: ${total} ${total === 1 ? 'ficha' : 'fichas'} (uma por móvel) em ${folhas.length} ${folhas.length === 1 ? 'folha' : 'folhas'} A4.`;
     document.title = `Ficha do pedido #${p.id}`;
-    if (q.get('auto') === '1') setTimeout(() => window.print(), 300);
+    prepararImpressao(document.getElementById('imprimir'), { automatico: q.get('auto') === '1' });
   </script>
 </body>
 </html>

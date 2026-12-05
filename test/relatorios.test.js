@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { abrirBanco } from '../src/db.js';
-import { resumo, diaDe } from '../src/relatorios.js';
+import { resumo, diaDe, movimentosGaveta } from '../src/relatorios.js';
 
 // Um pedido pago em cada dia; o do dia 1 ficou com parte para "pagar depois", que o cliente pagou no dia 2.
 test('resumo separa o dinheiro por dia; estoque e previsão continuam do bazar inteiro', () => {
@@ -87,4 +87,31 @@ test('sangria sai da gaveta do caixa no dia em que foi feita; cancelada volta a 
   assert.match(cupom, /R\$ 500,00/);
   assert.match(cupom, /CANCELADA/);
   assert.match(cupom, /Recebido por/);
+});
+
+test('movimentos da gaveta seguem a ordem de registro mesmo se o relógio voltar, e somam o "na gaveta"', () => {
+  const db = abrirBanco(':memory:');
+  const caixa = Number(db.prepare(`INSERT INTO usuarios (nome, pin, papel) VALUES ('Carla', 'x', 'caixa')`).run().lastInsertRowid);
+  const as = (h) => new Date(2026, 11, 4, h).getTime();
+  const historico = (quando, acao, detalhe) => db.prepare('INSERT INTO historico (quando, usuario_id, acao, detalhe) VALUES (?, ?, ?, ?)')
+    .run(quando, caixa, acao, JSON.stringify(detalhe));
+  function venda(quando, valor, forma = 'dinheiro') {
+    const id = Number(db.prepare(`INSERT INTO pedidos (vendedor_id, status, criado_em, pago_em, caixa_id) VALUES (?, 'pago', ?, ?, ?)`)
+      .run(caixa, quando, quando, caixa).lastInsertRowid);
+    db.prepare('INSERT INTO pagamentos (pedido_id, forma, valor_centavos, caixa_id, criado_em) VALUES (?, ?, ?, ?, ?)')
+      .run(id, forma, valor, caixa, quando);
+    historico(quando + 5, 'pagou', { pedido: id });
+    return id;
+  }
+  const a = venda(as(9), 10000);
+  venda(as(10), 7000, 'pix');
+  const s = Number(db.prepare('INSERT INTO sangrias (caixa_id, valor_centavos, feita_por, criado_em) VALUES (?, 10000, ?, ?)')
+    .run(caixa, caixa, as(11)).lastInsertRowid);
+  historico(as(11), 'sangria', { sangria: s });
+  const b = venda(as(8), 3000); // o relógio voltou 3 horas
+
+  const lista = movimentosGaveta(db, { dia: '2026-12-04' });
+  assert.deepEqual(lista.map((m) => [m.pedido ?? `s${m.sangria}`, m.valor]), [[a, 10000], [`s${s}`, -10000], [b, 3000]]);
+  assert.equal(lista.reduce((soma, m) => soma + m.valor, 0), resumo(db, { dia: '2026-12-04' }).caixas[0].gaveta);
+  assert.deepEqual(movimentosGaveta(db, { dia: '2026-12-05' }), []);
 });

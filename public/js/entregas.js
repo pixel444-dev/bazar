@@ -3,6 +3,7 @@ import {
   api, aviso, esc, reais, codigo, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, telefoneFmt,
   aReceberNaEntrega, recebeuAlgum, faltaPagar,
 } from './comum.js';
+import { localidade, porLocalidade } from './localidades.js';
 
 await iniciarPagina({ titulo: 'Entregas', papeis: ['admin'] });
 const $ = (s) => document.querySelector(s);
@@ -51,7 +52,9 @@ const listaMoveis = (p, itens) => `${itens.map((i) => `${codigo(i.codigo)} ${i.t
 // "Sítio Alegre", "sitio  alegre" e "Sitio Alegre " são o mesmo lugar.
 const simples = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const cidadeDe = (p) => p.cidade_nome ?? 'Sem cidade';
-const lugarDe = (p) => `${cidadeDe(p)}|${simples(p.bairro)}`;
+// O lugar vem do endereço, mesmo escrito de jeitos diferentes ("Pinho", "bairro do pim"…): veja localidades.js.
+const lugarDe = (p) => localidade(p);
+const porLugar = (lista) => [...porLocalidade(lista)].map(([titulo, l]) => ({ titulo, pedidos: l }));
 
 // Móveis que ainda estão no galpão e podem ir para a carga que está na tela.
 const livrePara = (c, i) => !i.entregue_em && (!i.carrada?.na_rua || i.carrada.id === c.id);
@@ -89,7 +92,7 @@ const dinheiro = (p, cobra = cobraNestaViagem(p)) => [
 // ---------- Pesquisa ----------
 
 // "#10" é o pedido 10; "010", como está na etiqueta, é o móvel 10; "10" acha os dois.
-// Texto acha pelo nome, sem ligar para acento ou maiúscula. null = nada digitado.
+// Texto acha pelo nome ou pelo endereço, sem ligar para acento ou maiúscula. null = nada digitado.
 function pesquisa() {
   const t = $('#busca').value.trim();
   const numero = /^#?\d+$/.test(t) ? Number(t.replace('#', '')) : null;
@@ -99,7 +102,8 @@ function pesquisa() {
     return { movel, combina: (p) => p.id === pedido || p.itens.some((i) => i.codigo === movel) };
   }
   const nome = simples(t);
-  return nome ? { combina: (p) => simples(p.cliente_nome).includes(nome) } : null;
+  const onde = (p) => simples(`${p.cliente_nome} ${p.rua} ${p.bairro} ${p.complemento ?? ''} ${lugarDe(p)}`);
+  return nome ? { combina: (p) => onde(p).includes(nome) } : null;
 }
 
 // Primeiro quem foi procurado; embaixo, quem ainda espera entrega perto dele: o mesmo bairro
@@ -112,7 +116,7 @@ function gruposDaPesquisa(achados) {
   return [
     { titulo: achados.length === 1 ? 'Cliente procurado' : 'Encontrados', pedidos: achados },
     ...agrupar(outros.filter((p) => lugares.has(lugarDe(p))), lugarDe)
-      .map((l) => ({ titulo: `Também em ${l[0].bairro}, ${cidadeDe(l[0])}`, pedidos: l })),
+      .map((l) => ({ titulo: `Também em ${lugarDe(l[0])}`, pedidos: l })),
     ...agrupar(outros.filter((p) => cidades.has(cidadeDe(p)) && !lugares.has(lugarDe(p))), cidadeDe)
       .map((l) => ({ titulo: `Outros bairros de ${cidadeDe(l[0])}`, pedidos: l })),
   ];
@@ -172,9 +176,9 @@ function desenharLista() {
     $('#lista').innerHTML = '<p class="vazio">Ninguém esperando entrega.</p>';
     return;
   } else if (cidadeEscolhida) {
-    grupos = agrupar(esperando.filter((p) => cidadeDe(p) === cidadeEscolhida), lugarDe).map((l) => ({ titulo: l[0].bairro, pedidos: l }));
+    grupos = porLugar(esperando.filter((p) => cidadeDe(p) === cidadeEscolhida));
   } else {
-    grupos = porCidade.map((l) => ({ titulo: cidadeDe(l[0]), pedidos: l }));
+    grupos = porLugar(esperando);
   }
 
   $('#lista').innerHTML = grupos.map((g) => {

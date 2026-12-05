@@ -3,7 +3,7 @@ import { transacao, lerConfig, buscarMovel, SQL_MOVEL } from './db.js';
 import { hashPin } from './seguranca.js';
 
 const PAPEIS = ['vendedor', 'caixa', 'admin'];
-const CHAVES_CONFIG = ['nome_evento', 'reserva_minutos', 'backup_pasta', 'wifi_nome', 'wifi_senha', 'impressora_cupom', 'telefone_loja'];
+const CHAVES_CONFIG = ['nome_evento', 'reserva_minutos', 'backup_pasta', 'wifi_nome', 'wifi_senha', 'impressora_cupom', 'impressora_folha', 'telefone_loja'];
 // O nome do evento vai em toda tela, etiqueta e comprovante. No Wi-Fi, 32 e 63 são os máximos
 // do próprio padrão. Os mesmos limites estão no maxlength dos campos (public/admin.html).
 const LIMITES_CONFIG = {
@@ -13,6 +13,7 @@ const LIMITES_CONFIG = {
   wifi_nome: [32, 'Nome da rede'],
   wifi_senha: [63, 'Senha da rede'],
   impressora_cupom: [200, 'Nome da impressora'],
+  impressora_folha: [200, 'Impressora normal (folha A4)'],
   telefone_loja: [40, 'Telefone da loja'],
 };
 const MAX_FAIXA = 2000;

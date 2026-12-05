@@ -269,6 +269,35 @@ input[type=checkbox] { display: inline-block; width: 20px; height: 20px; margin:
 }
 .chip b { color: var(--primaria); }
 
+/* ---------- Cadastro de móveis ---------- */
+.moveis-grade { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+@media (max-width: 860px) { .moveis-grade { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.passo { display: flex; align-items: center; gap: 8px; margin: 18px 0 6px; }
+.passo b {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; line-height: 26px; text-align: center;
+  background: var(--primaria); color: #fff; font-size: .9rem;
+}
+.moveis-grade .chips { padding: 4px 0 8px; }
+.moveis-grade .chip { padding: 10px 14px; font-size: 1rem; }
+.chip.ativo { background: var(--primaria); border-color: var(--primaria); color: #fff; font-weight: 700; }
+.quantidade { display: flex; gap: 8px; max-width: 240px; }
+.quantidade input { margin: 0; text-align: center; font-size: 1.3rem; font-weight: 800; appearance: textfield; -moz-appearance: textfield; }
+.quantidade input::-webkit-inner-spin-button { display: none; }
+.quantidade .botao { flex: none; width: 56px; font-size: 1.4rem; }
+.extra > summary { cursor: pointer; font-weight: 600; color: var(--suave); }
+.moveis-grade .extra { margin: 14px 0 6px; }
+.janela {
+  width: min(94vw, 460px); max-height: 94vh; padding: 18px; border: 0; border-radius: 16px;
+  background: var(--cartao); color: var(--texto); box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
+}
+.janela::backdrop { background: rgba(29, 27, 24, .6); }
+
+@media (max-width: 520px) {
+  .tabela-moveis { font-size: .88rem; }
+  .tabela-moveis th, .tabela-moveis td { padding: 8px 3px; }
+  .tabela-moveis .selo { padding: 3px 7px; font-size: .72rem; }
+}
+
 /* ---------- Ranking ---------- */
 .ao-vivo { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; color: var(--ok); text-transform: uppercase; letter-spacing: .05em; }
 .ao-vivo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: piscar 1.6s ease-in-out infinite; }
@@ -414,4 +443,8 @@ p .conf-numero { display: inline; font-size: 1.6rem; }
   .topo, .abas, #avisos, .nao-imprimir { display: none !important; }
   body { background: #fff; }
   .cartao { box-shadow: none; border-color: #bbb; }
+  /* A tabela larga do fechamento precisa caber na folha A4 em pé: no papel não dá para rolar. */
+  .cartao * { overflow: visible; }
+  .cartao table { min-width: 0; font-size: 7.5pt; }
+  .cartao th, .cartao td { padding: 5px 3px; font-size: 7.5pt; letter-spacing: 0; }
 }

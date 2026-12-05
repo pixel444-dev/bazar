@@ -24,10 +24,10 @@
   </style>
 </head>
 <body>
-  <div class="barra"><button onclick="window.print()">Imprimir</button></div>
+  <div class="barra"><button id="imprimir">Imprimir</button></div>
   <main id="conteudo">Carregando…</main>
   <script type="module">
-    import { api, esc } from '/js/comum.js';
+    import { api, esc, prepararImpressao } from '/js/comum.js';
     let dados;
     try {
       dados = await api('GET', '/api/admin/acesso');
@@ -59,6 +59,7 @@
         Se o sistema não abrir, desligue os <strong>dados móveis</strong> e tente de novo: alguns celulares
         trocam sozinhos para o 4G quando a rede não tem internet.
       </div>`;
+    prepararImpressao(document.getElementById('imprimir'));
   </script>
 </body>
 </html>

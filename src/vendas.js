@@ -163,6 +163,29 @@ export function criarVendas(db, aoMudar = () => {}) {
     return pedido(pedidoId);
   }
 
+  // O caixa acrescenta um móvel a um pedido que ainda não foi pago (ex.: venda reaberta).
+  function adicionarItem(usuario, pedidoId, codigoBruto) {
+    const codigo = Number(codigoBruto);
+    if (!Number.isInteger(codigo) || codigo <= 0) throw new ErroHttp(400, 'Digite o número da etiqueta.');
+    expirarVencidos();
+    transacao(db, () => {
+      const p = exigirPedido(pedidoId);
+      if (p.status !== 'aguardando') throw new ErroHttp(409, `Esse pedido está ${ROTULO[p.status]}; não dá para colocar móveis.`);
+      if (p.itens.some((i) => i.codigo === codigo)) throw new ErroHttp(409, `O ${codigoFmt(codigo)} já está neste pedido.`);
+      const m = buscarMovel(db, codigo);
+      if (!m) throw new ErroHttp(404, `Não existe móvel com o número ${codigoFmt(codigo)}.`);
+      if (m.status !== 'disponivel') throw new ErroHttp(409, motivoIndisponivel(m));
+      const r = db.prepare(`UPDATE moveis SET status = 'reservado', pedido_id = ?, atualizado_em = ?
+                            WHERE codigo = ? AND status = 'disponivel'`).run(p.id, Date.now(), codigo);
+      if (r.changes !== 1) throw new ErroHttp(409, `O ${codigoFmt(codigo)} acabou de ser reservado por outro vendedor.`);
+      db.prepare('INSERT INTO itens (pedido_id, movel_codigo, preco_centavos) VALUES (?, ?, ?)').run(p.id, codigo, m.preco_centavos);
+      db.prepare('UPDATE pedidos SET expira_em = ? WHERE id = ?').run(prazo(), p.id);
+      registrar(usuario.id, 'adicionou_item', { pedido: p.id, codigo });
+    });
+    aoMudar();
+    return pedido(pedidoId);
+  }
+
   // O caixa muda o preço de um móvel só neste pedido (desconto na hora); a etiqueta/catálogo não muda.
   function alterarPreco(usuario, pedidoId, codigoBruto, precoBruto) {
     const codigo = Number(codigoBruto);
@@ -298,6 +321,30 @@ export function criarVendas(db, aoMudar = () => {}) {
     });
     aoMudar();
     return { pedido: pedido(id), perdidos };
+  }
+
+  // Pedido pago por engano: volta para a fila do caixa com os móveis reservados. O pagamento sai do
+  // fechamento (fica anotado no histórico) e é lançado de novo quando o caixa receber.
+  function reabrir(usuario, id) {
+    expirarVencidos();
+    transacao(db, () => {
+      const p = exigirPedido(id);
+      if (p.status !== 'pago') throw new ErroHttp(409, `Esse pedido está ${ROTULO[p.status]}; só dá para reabrir um pedido pago.`);
+      if (p.entregue || p.itens.some((i) => i.entregue_em)) {
+        throw new ErroHttp(409, 'Esse pedido já tem móvel entregue. Desmarque a entrega antes de reabrir.');
+      }
+      const agora = Date.now();
+      const r = db.prepare(`UPDATE moveis SET status = 'reservado', atualizado_em = ? WHERE pedido_id = ? AND status = 'vendido'`)
+        .run(agora, p.id);
+      if (r.changes !== p.itens.length) throw new ErroHttp(409, 'Algum móvel desse pedido não está mais com ele. Atualize a tela.');
+      const pagamentos = db.prepare('SELECT forma, valor_centavos, caixa_id, criado_em FROM pagamentos WHERE pedido_id = ? ORDER BY id').all(p.id);
+      db.prepare('DELETE FROM pagamentos WHERE pedido_id = ?').run(p.id);
+      db.prepare(`UPDATE pedidos SET status = 'aguardando', pago_em = NULL, caixa_id = NULL, troco_centavos = 0, expira_em = ? WHERE id = ?`)
+        .run(prazo(), p.id);
+      registrar(usuario.id, 'reabriu', { pedido: p.id, pago_em: p.pago_em, troco: p.troco_centavos, pagamentos });
+    });
+    aoMudar();
+    return pedido(id);
   }
 
   // Confere o que o caixa mandou: formas conhecidas, valores inteiros e soma igual ao `devido`.
@@ -473,7 +520,7 @@ export function criarVendas(db, aoMudar = () => {}) {
   }
 
   return {
-    pedido, exigirPedido, podeVer, expirarVencidos, rascunho, reservar, removerItem, alterarPreco, finalizar,
-    atualizarCliente, cancelar, descartar, reativar, pagar, receberDepois, marcarEntrega, adicionarComprovante, listarPedidos,
+    pedido, exigirPedido, podeVer, expirarVencidos, rascunho, reservar, adicionarItem, removerItem, alterarPreco, finalizar,
+    atualizarCliente, cancelar, descartar, reativar, reabrir, pagar, receberDepois, marcarEntrega, adicionarComprovante, listarPedidos,
   };
 }

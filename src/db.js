@@ -152,6 +152,7 @@ const CONFIG_PADRAO = {
   wifi_nome: '',
   wifi_senha: '',
   impressora_cupom: '',
+  impressora_folha: '',
   telefone_loja: '',
 };
 

@@ -159,6 +159,34 @@ export function resumo(db, { dia } = {}) {
   };
 }
 
+// Tudo o que entrou e saiu da gaveta de cada caixa, para conferir de onde vem o "na gaveta" do resumo.
+// A ordem é a do histórico, não a da hora: se o relógio do notebook voltar no meio do dia, o que foi recebido
+// depois de uma sangria continua aparecendo depois dela.
+export function movimentosGaveta(db, { dia } = {}) {
+  const faixa = faixaDoDia(dia);
+  const args = faixa ?? [];
+  const registros = new Map();
+  for (const h of db.prepare(`
+    SELECT id, quando, CASE WHEN acao = 'sangria' THEN 's' || json_extract(detalhe, '$.sangria')
+                            ELSE 'p' || json_extract(detalhe, '$.pedido') END AS chave
+    FROM historico WHERE acao IN ('pagou', 'recebeu_depois', 'sangria') ORDER BY quando, id`).all()) {
+    registros.set(h.chave, [...(registros.get(h.chave) ?? []), h]);
+  }
+  // O histórico é gravado logo depois do movimento, então vale o primeiro registro a partir da hora dele.
+  const ordem = (m) => registros.get(m.sangria ? `s${m.sangria}` : `p${m.pedido}`)?.find((h) => h.quando >= m.quando)?.id ?? 0;
+
+  const entradas = db.prepare(`
+    SELECT pg.caixa_id, pg.criado_em AS quando, pg.pedido_id AS pedido, p.cliente_nome AS cliente, pg.valor_centavos AS valor
+    FROM pagamentos pg JOIN pedidos p ON p.id = pg.pedido_id AND p.status = 'pago'
+    WHERE pg.forma = 'dinheiro' ${faixa ? 'AND pg.criado_em >= ? AND pg.criado_em < ?' : ''}`).all(...args);
+  const saidas = db.prepare(`
+    SELECT caixa_id, criado_em AS quando, id AS sangria, observacao, -valor_centavos AS valor
+    FROM sangrias WHERE cancelada_em IS NULL ${faixa ? 'AND criado_em >= ? AND criado_em < ?' : ''}`).all(...args);
+  return [...entradas, ...saidas]
+    .map((m) => ({ ...m, ordem: ordem(m) }))
+    .sort((a, b) => a.ordem - b.ordem || a.quando - b.quando);
+}
+
 // Ranking que os vendedores acompanham no celular: só conta venda paga no caixa.
 // Entra todo vendedor ativo (mesmo sem venda) e quem mais tiver vendido (caixa ou admin que vendeu).
 // Empate no valor divide a posição: 1º, 1º, 3º.

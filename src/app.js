@@ -12,6 +12,7 @@ import { criarChamados } from './chamados.js';
 import { criarSangrias } from './sangrias.js';
 import { criarCarradas } from './carradas.js';
 import * as cupom from './cupom.js';
+import { imprimirFolha, listarImpressoras } from './folha.js';
 import { enderecosLocais, textoWifi } from './rede.js';
 import { popularTreinamento, recomecarTreinamento, precisaPopular } from './treinamento.js';
 import { conferePin, novoToken } from './seguranca.js';
@@ -144,6 +145,8 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
       cidades: catalogo.listarCidades(),
       // Com impressora configurada, o comprovante sai direto na térmica ligada na central.
       cupom_na_central: Boolean(c.impressora_cupom),
+      // E as folhas A4 saem na impressora comum da central, de qualquer computador.
+      folha_na_central: Boolean(c.impressora_folha),
       treinamento,
       servidor_agora: Date.now(),
     };
@@ -192,14 +195,19 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
     vendas.expirarVencidos();
     const p = vendas.exigirPedido(params.id);
     vendas.podeVer(usuario, p);
+    // A tela do caixa só mostra o que a central ligada sabe fazer.
+    p.pode_reabrir = p.status === 'pago' && usuario.papel === 'admin' && !p.itens.some((i) => i.entregue_em);
+    p.pode_adicionar = p.status === 'aguardando' && CAIXA.includes(usuario.papel);
     return p;
   });
   rota('PUT', '/api/pedidos/:id/cliente', TODOS, ({ usuario, params, corpo }) => vendas.atualizarCliente(usuario, params.id, corpo));
+  rota('POST', '/api/pedidos/:id/itens', CAIXA, ({ usuario, params, corpo }) => vendas.adicionarItem(usuario, params.id, corpo.codigo));
   rota('DELETE', '/api/pedidos/:id/itens/:codigo', TODOS, ({ usuario, params }) => vendas.removerItem(usuario, params.id, params.codigo));
   rota('PUT', '/api/pedidos/:id/itens/:codigo/preco', CAIXA,
     ({ usuario, params, corpo }) => vendas.alterarPreco(usuario, params.id, params.codigo, corpo.preco_centavos));
   rota('POST', '/api/pedidos/:id/cancelar', TODOS, ({ usuario, params }) => vendas.cancelar(usuario, params.id));
   rota('POST', '/api/pedidos/:id/reativar', CAIXA, ({ usuario, params }) => vendas.reativar(usuario, params.id));
+  rota('POST', '/api/pedidos/:id/reabrir', ADMIN, ({ usuario, params }) => vendas.reabrir(usuario, params.id));
   rota('POST', '/api/pedidos/:id/pagar', CAIXA, ({ usuario, params, corpo }) => vendas.pagar(usuario, params.id, corpo));
   rota('POST', '/api/pedidos/:id/receber-depois', CAIXA, ({ usuario, params, corpo }) => vendas.receberDepois(usuario, params.id, corpo));
   rota('POST', '/api/pedidos/:id/imprimir', CAIXA, async ({ params }) => {
@@ -207,7 +215,9 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
     if (!config.impressora_cupom) throw new ErroHttp(400, 'Nenhuma impressora de cupom configurada. Veja em Configurações.');
     await cupom.imprimir(config.impressora_cupom, cupom.montarCupom(vendas.exigirPedido(params.id), config));
   });
-  rota('POST', '/api/pedidos/:id/entrega', ADMIN, ({ usuario, params, corpo }) => vendas.marcarEntrega(usuario, params.id, Boolean(corpo.entregue), corpo.moveis));
+  rota('POST', '/api/pedidos/:id/entrega', ADMIN, ({ usuario, params, corpo }) => vendas.marcarEntrega(usuario, params.id, Boolean(corpo.entregue),
+    // A aba Entregas do admin manda um móvel só (`movel`); a tela Entregas manda a lista (`moveis`).
+    corpo.moveis ?? (corpo.movel == null ? undefined : [Number(corpo.movel)])));
 
   rota('POST', '/api/pedidos/:id/comprovantes', CAIXA, ({ usuario, params, corpo }) => {
     const p = vendas.exigirPedido(params.id);
@@ -264,11 +274,18 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
   rota('PUT', '/api/carradas/:id', ADMIN, ({ usuario, params, corpo }) => carradas.alterar(usuario, params.id, corpo));
   rota('POST', '/api/carradas/:id/chegada', ADMIN, ({ usuario, params, corpo }) => carradas.chegada(usuario, params.id, corpo));
   rota('POST', '/api/carradas/:id/desfazer', ADMIN, ({ usuario, params }) => carradas.desfazer(usuario, params.id));
+  // Folha A4 (romaneio, ficha, etiquetas, relatório): a tela manda a página pronta e a central imprime.
+  rota('POST', '/api/imprimir-folha', CAIXA, async ({ corpo }) => {
+    const { impressora_folha: impressora } = lerConfig(db);
+    if (!impressora) throw new ErroHttp(400, 'Nenhuma impressora de folha A4 configurada. Veja em Configurações.');
+    if (!corpo.html) throw new ErroHttp(400, 'A folha chegou vazia.');
+    await imprimirFolha(impressora, corpo.html, corpo.titulo);
+  });
 
   // Relatórios
   rota('GET', '/api/relatorios/resumo', CAIXA, ({ query }) => {
     vendas.expirarVencidos();
-    return relatorios.resumo(db, { dia: query.dia });
+    return { ...relatorios.resumo(db, { dia: query.dia }), movimentos: relatorios.movimentosGaveta(db, { dia: query.dia }) };
   });
   rota('GET', '/api/relatorios/romaneio', ADMIN, ({ query }) => relatorios.romaneio(db, vendas, { pendentes: query.pendentes !== '0' }));
   rota('GET', '/api/relatorios/final', ADMIN, () => {
@@ -312,6 +329,8 @@ export function criarApp({ pastaDados, pastaPublica, timers = true, treinamento 
     if (!impressora) throw new ErroHttp(400, 'Informe o nome da impressora de cupom.');
     await cupom.imprimir(impressora, cupom.montarTeste(config));
   });
+
+  rota('GET', '/api/admin/impressoras', ADMIN, () => listarImpressoras());
 
   // Só existe na central de treino: volta tudo ao cenário de exemplo (desloga todo mundo).
   rota('POST', '/api/admin/treinamento/recomecar', ADMIN, () => {

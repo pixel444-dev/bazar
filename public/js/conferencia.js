@@ -17,6 +17,8 @@ const vibrar = (padrao) => navigator.vibrate?.(padrao);
 const cadastrado = (m) => m.status !== 'sem_cadastro';
 const aVenda = (m) => m.status === 'disponivel';
 const temDono = (m) => ['reservado', 'vendido'].includes(m.status);
+// Reservado ou vendido não muda aqui: o preço já está no pedido, e quem altera é o caixa.
+const podeCorrigir = (m) => !temDono(m);
 const tipoPreco = (m) => `${esc(m.tipo_nome ?? 'Sem tipo')} · ${reais(m.preco_centavos)}`;
 
 function separar() {
@@ -87,7 +89,10 @@ function botoesDaLista(m) {
   }
   if (lista === 'nao_achados') return `<button type="button" class="botao pequeno primario" data-achei="${m.codigo}">Achei</button>`;
   if (lista === 'sem_cadastro') return `<button type="button" class="botao pequeno primario" data-cadastrar="${m.codigo}">Cadastrar</button>`;
-  return `<button type="button" class="botao pequeno secundario" data-desfazer="${m.codigo}">Desfazer</button>`;
+  return `<div class="conf-acoes">
+    ${podeCorrigir(m) ? `<button type="button" class="botao pequeno secundario" data-corrigir="${m.codigo}">${cadastrado(m) ? 'Mudar preço' : 'Cadastrar'}</button>` : ''}
+    <button type="button" class="botao pequeno perigo-texto" data-desfazer="${m.codigo}">Desfazer</button>
+  </div>`;
 }
 
 $('#filtros').addEventListener('click', (e) => {
@@ -107,6 +112,9 @@ $('#lista').addEventListener('click', async (e) => {
     } else if (b.dataset.cadastrar) {
       const m = moveis.find((x) => x.codigo === Number(b.dataset.cadastrar));
       mostrarCadastro(m, `<strong>${codigo(m.codigo)}</strong> está sem cadastro. Escolha o tipo e o preço:`);
+      $('#form-conferir').scrollIntoView({ behavior: 'smooth' });
+    } else if (b.dataset.corrigir) {
+      corrigir(b.dataset.corrigir);
       $('#form-conferir').scrollIntoView({ behavior: 'smooth' });
     } else if (b.dataset.desfazer) {
       await api('DELETE', `/api/admin/conferencia/moveis/${b.dataset.desfazer}`);
@@ -167,6 +175,10 @@ async function achar(numero) {
     mostrar('alerta', `
       <div class="conf-numero">${codigo(m.codigo)}</div>
       <p><strong>Esse número já tinha sido achado às ${hora(r.ja_conferido_em)}.</strong></p>
+      ${cadastrado(m) ? `<div class="conf-tipo">${tipoPreco(m)}</div>` : ''}
+      ${podeCorrigir(m)
+        ? `<button type="button" class="botao secundario largo" data-corrigir="${m.codigo}">${cadastrado(m) ? 'Mudar o preço ou o tipo' : 'Cadastrar tipo e preço'}</button>`
+        : `<p>${seloMovel(m.status)} ${m.status === 'vendido' ? 'Já foi vendido; o preço não muda mais.' : `Para mudar o preço, só no caixa, no pedido #${m.pedido_id}, antes de receber.`}</p>`}
       <p>Se digitou de novo o mesmo móvel, tudo certo. Se é <strong>outro móvel com o mesmo número</strong>, ele precisa de um número novo:</p>
       <button type="button" class="botao secundario largo" data-novo-numero>É outro móvel: dar número novo</button>`);
   } else if (!cadastrado(m)) {
@@ -206,6 +218,11 @@ function mostrarCadastro(m, titulo) {
       <button type="button" class="botao primario largo" data-salvar>Salvar</button>
     </div>`);
   $('#resultado select').focus();
+}
+
+function corrigir(numero) {
+  const m = moveis.find((x) => x.codigo === Number(numero));
+  mostrarCadastro(m, `${cadastrado(m) ? 'Corrigir' : 'Cadastrar'} o <strong>${codigo(m.codigo)}</strong>:`);
 }
 
 campoCodigo.addEventListener('input', () => {
@@ -252,8 +269,7 @@ $('#resultado').addEventListener('click', async (e) => {
     if (b.hasAttribute('data-novo-numero')) {
       await numeroNovo();
     } else if (b.dataset.corrigir) {
-      const m = moveis.find((x) => x.codigo === Number(b.dataset.corrigir));
-      mostrarCadastro(m, `Corrigir o <strong>${codigo(m.codigo)}</strong>:`);
+      corrigir(b.dataset.corrigir);
     } else if (b.dataset.desfazerUltimo) {
       await api('DELETE', `/api/admin/conferencia/moveis/${b.dataset.desfazerUltimo}`);
       $('#resultado').innerHTML = '';

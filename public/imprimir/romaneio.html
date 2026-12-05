@@ -25,6 +25,8 @@
     .itens .movel { display: inline-block; margin-right: 5mm; }
     .itens .movel i { display: inline-block; width: 4mm; height: 4mm; margin-right: 1.5mm; border: 1.5px solid #000; vertical-align: -.6mm; }
     .itens b { font-variant-numeric: tabular-nums; }
+    .varios { display: table; margin: 1mm 0; padding: .5mm 2mm; border: 2px solid #000; font-weight: 900; }
+    div.movel::before { content: ''; display: inline-block; width: 3.5mm; height: 3.5mm; border: 1.5px solid #000; margin-right: 2mm; vertical-align: -.5mm; }
     .obs { font-style: italic; }
     .assinatura { margin-top: 3mm; color: #444; font-size: 9pt; }
     .cobrar { margin-top: 2mm; padding: 2mm 3mm; border: 2.5px solid #000; font-size: 12pt; font-weight: 900; display: flex; justify-content: space-between; gap: 4mm; align-items: baseline; }
@@ -55,7 +57,8 @@
   </div>
   <div class="pagina" id="pagina">Carregando…</div>
   <script type="module">
-    import { api, esc, reais, codigo, dataHora, telefoneFmt, aReceberNaEntrega, recebeuAlgum, faltaPagar } from '/js/comum.js';
+    import { api, esc, reais, codigo, dataHora, telefoneFmt, aReceberNaEntrega, recebeuAlgum, faltaPagar, porEntregar, prepararImpressao } from '/js/comum.js';
+    import { porLocalidade } from '/js/localidades.js';
     const q = new URLSearchParams(location.search);
     const todos = q.get('todos') === '1';
     // ?carrada=5: a folha de uma carrada já registrada, com o entregador e exatamente o que saiu no caminhão.
@@ -82,7 +85,12 @@
         // O que já está na rua não entra em outra folha, para ninguém procurar o móvel no galpão.
         const total = pedidos.length;
         for (const p of pedidos) p.cobra = !recebeuAlgum(p) && !p.itens.some((i) => i.carrada?.na_rua);
-        for (const p of pedidos) if (!p.entregue) p.itens = p.itens.filter((i) => !i.entregue_em && !i.carrada?.na_rua);
+        for (const p of pedidos) {
+          if (p.entregue) continue;
+          // Os que ficam de fora (já entregues ou no caminhão) vão em `outros`, como na folha da carrada.
+          p.outros = p.itens.filter((i) => i.entregue_em || i.carrada?.na_rua);
+          p.itens = p.itens.filter((i) => !p.outros.includes(i));
+        }
         pedidos = pedidos.filter((p) => p.itens.length);
         noCaminhao = total - pedidos.length;
       }
@@ -118,13 +126,22 @@
         ${pago ? `<div><small>Pedido de ${reais(p.total_centavos)}: ${reais(pago)} já foi pago no bazar.</small></div>` : ''}`;
     };
 
-    // Agrupa por cidade, mantendo a ordem por bairro e rua que vem da central
-    const cidades = new Map();
-    for (const p of pedidos) {
-      const c = p.cidade_nome ?? 'Sem cidade';
-      if (!cidades.has(c)) cidades.set(c, []);
-      cidades.get(c).push(p);
-    }
+    const localidades = porLocalidade(pedidos);
+
+    const nomeMovel = (i) => `<b>${codigo(i.codigo)}</b> ${esc(i.tipo_nome)}${i.descricao ? ` (${esc(i.descricao)})` : ''}`;
+    // Cliente com mais de um móvel: um quadrinho por móvel, para o entregador riscar e não esquecer nenhum.
+    // Na folha da carrada, a caixinha de cada móvel vem de `naFolha`.
+    const blocoItens = (p) => {
+      const total = p.itens.length + (p.outros?.length ?? 0);
+      const jaForam = (p.outros ?? []).filter((i) => i.entregue_em);
+      let lista;
+      if (carrada) lista = p.itens.map(naFolha).join(' ');
+      else if (p.itens.length < 2 || p.entregue) lista = p.itens.map(nomeMovel).join(' · ');
+      else lista = p.itens.map((i) => `<div class="movel">${nomeMovel(i)}</div>`).join('');
+      const levar = total < 2 || p.entregue || carrada?.chegou_em ? ''
+        : `<div class="varios">${p.itens.length < total ? `LEVAR ${p.itens.length} DE ${total} MÓVEIS` : `LEVAR ${total} MÓVEIS`}</div>`;
+      return `${levar}${lista}${jaForam.length && !carrada?.chegou_em ? `<div><small>Já entregue antes: ${jaForam.map(nomeMovel).join(' · ')}</small></div>` : ''}`;
+    };
 
     const blocoPedido = (p) => `
       <div class="pedido${escolhidos.has(p.id) ? '' : ' fora'}" data-pedido="${p.id}">
@@ -132,8 +149,8 @@
         <div>
           <div class="topo-pedido"><span><input type="checkbox" class="marcar" ${escolhidos.has(p.id) ? 'checked' : ''} aria-label="Pôr o pedido #${p.id} no romaneio"><span class="num">#${p.id}</span> · <strong>${esc(p.cliente_nome)}</strong></span><strong>${esc(telefoneFmt(p.telefone))}</strong></div>
           <div>${esc(p.rua)}, ${esc(p.numero)}${p.complemento ? ` · ${esc(p.complemento)}` : ''} · <strong>${esc(p.bairro)}</strong></div>
-          <div class="itens">${p.itens.map(naFolha).join(carrada ? ' ' : ' · ')}</div>
-          ${!carrada?.chegou_em && ficaram(p).length ? `<div class="obs">Não vai nesta viagem: ${ficaram(p).map((i) => `${codigo(i.codigo)} ${esc(i.tipo_nome)}`).join(', ')}</div>` : ''}
+          <div class="itens">${blocoItens(p)}</div>
+          ${!carrada?.chegou_em && ficaram(p).length ? `<div class="obs">${carrada ? 'Não vai nesta viagem' : 'Já saiu em outra carrada'}: ${ficaram(p).map((i) => `${codigo(i.codigo)} ${esc(i.tipo_nome)}`).join(', ')}</div>` : ''}
           ${p.observacao ? `<div class="obs">Obs.: ${esc(p.observacao)}</div>` : ''}
           ${blocoCobrar(p)}
           ${carrada?.chegou_em ? '' : p.entregue ? '<div><strong>JÁ ENTREGUE</strong></div>' : '<div class="assinatura">Recebido por: _______________________________________</div>'}
@@ -146,7 +163,7 @@
 
       // Resumo do que colocar no caminhão, só dos clientes escolhidos
       const carga = new Map();
-      for (const p of lista) for (const i of p.itens) {
+      for (const p of lista) for (const i of carrada ? p.itens : porEntregar(p)) {
         const codigos = carga.get(i.tipo_nome) ?? [];
         codigos.push(i.codigo);
         carga.set(i.tipo_nome, codigos);
@@ -174,11 +191,11 @@
           ${aCobrar.length ? `<div class="total-cobrar">Cobrar na entrega: ${reais(totalCobrar)} de ${aCobrar.length} ${aCobrar.length === 1 ? 'cliente' : 'clientes'}
             (pedidos ${aCobrar.map((p) => `#${p.id}`).join(', ')})</div>` : ''}
         </div>` : ''}
-        ${[...cidades].map(([cidade, daCidade]) => {
-          const marcados = daCidade.filter((p) => escolhidos.has(p.id)).length;
+        ${[...localidades].map(([lugar, doLugar]) => {
+          const marcados = doLugar.filter((p) => escolhidos.has(p.id)).length;
           return `
-          <h2${marcados ? '' : ' class="fora"'}><input type="checkbox" class="marcar" data-cidade="${esc(cidade)}" ${marcados === daCidade.length ? 'checked' : ''} aria-label="Marcar todos de ${esc(cidade)}">${esc(cidade)} (${marcados})</h2>
-          ${daCidade.map(blocoPedido).join('')}`;
+          <h2${marcados ? '' : ' class="fora"'}><input type="checkbox" class="marcar" data-localidade="${esc(lugar)}" ${marcados === doLugar.length ? 'checked' : ''} aria-label="Marcar todos de ${esc(lugar)}">${esc(lugar)} (${marcados})</h2>
+          ${doLugar.map(blocoPedido).join('')}`;
         }).join('')}`;
     }
 
@@ -193,10 +210,10 @@
     document.getElementById('pagina').classList.toggle('da-carrada', Boolean(carrada));
     document.getElementById('pagina').addEventListener('click', (e) => {
       if (carrada) return;
-      const caixaCidade = e.target.closest('[data-cidade]');
-      if (caixaCidade) {
-        for (const p of cidades.get(caixaCidade.dataset.cidade)) {
-          if (caixaCidade.checked) escolhidos.add(p.id); else escolhidos.delete(p.id);
+      const caixaLugar = e.target.closest('[data-localidade]');
+      if (caixaLugar) {
+        for (const p of localidades.get(caixaLugar.dataset.localidade)) {
+          if (caixaLugar.checked) escolhidos.add(p.id); else escolhidos.delete(p.id);
         }
         escolhaMudou();
         return;
@@ -215,16 +232,16 @@
       escolhidos.clear();
       escolhaMudou();
     });
-    document.getElementById('imprimir').addEventListener('click', () => {
-      if (pedidos.length && !escolhidos.size) {
-        alert('Marque pelo menos um cliente para imprimir.');
-        return;
-      }
-      window.print();
-    });
-
     desenhar();
-    if (q.get('auto') === '1') setTimeout(() => window.print(), 300);
+    prepararImpressao(document.getElementById('imprimir'), {
+      antes: () => {
+        if (!pedidos.length || escolhidos.size) return true;
+        alert('Marque pelo menos um cliente para imprimir.');
+        return false;
+      },
+      depois: desenhar, // a escolha pode ter mudado enquanto imprimia
+      automatico: q.get('auto') === '1', // a tela Entregas abre a folha da carrada já para imprimir
+    });
   </script>
 </body>
 </html>

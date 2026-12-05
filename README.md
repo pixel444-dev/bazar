@@ -10,17 +10,23 @@ O que ele resolve:
 - **Sem fichas de papel.** Nome, telefone e endereço de entrega ficam no sistema.
 - **Controle do caixa.** Cada pagamento é registrado como dinheiro, Pix, cartão, **pagamento na entrega** ou
   **pagar depois** (pode dividir), com cálculo de troco e foto opcional do comprovante Pix.
-- **Romaneio de entrega** em A4, agrupado por cidade e bairro, com a lista do que carregar no caminhão.
+- **Romaneio de entrega** em A4, separado por localidade (Pinho, Caucaia, Caninana…), com a lista do que carregar no caminhão.
+  O lugar é descoberto pelo endereço, mesmo escrito de jeitos diferentes; se um cliente sair no lugar errado,
+  escreva o lugar certo no **bairro** em *Corrigir dados*, no caixa (a lista de lugares fica em `public/js/localidades.js`).
   Ele sai sozinho quando o caminhão é carregado na tela **Entregas**. Para uma lista
   avulsa, use *Imprimir a lista de quem está esperando*, no fim dessa tela: só os clientes marcados saem no papel.
 - **Carrada do caminhão**: registra quais móveis saíram e com qual entregador, e na volta dá baixa em
-  todos de uma vez (veja *Depois do bazar*).
+  todos de uma vez (veja *Depois do bazar*). Cliente com mais de um móvel pode receber em viagens diferentes:
+  o romaneio mostra quantos móveis levar e o que já foi entregue antes.
 - **Ficha para pregar no móvel**: meia folha A4 por móvel (duas por folha, é só recortar), com o número
   da etiqueta bem grande, nome, telefone e endereço. O número do pedido sai pequeno, na faixa de aviso,
   para ninguém confundir e colar no móvel errado. Os avisos têm cor: **vermelho** = não pago (ou a cobrar
   na entrega), **azul** = cliente com mais de um móvel (com o nome e o código dos outros), **preto** =
   venda única. Imprima em cores. Sai pelo botão
   *Imprimir ficha para o móvel* no caixa (pedido pago) ou por *Imprimir ficha* na tela *Entregas*.
+  Se parte do pedido já foi entregue, só saem as fichas do que falta.
+- **Ficha em branco para preencher à caneta** e colar no móvel (6 por folha A4): botão *Imprimir fichas em branco*
+  em *Admin → Móveis e etiquetas*.
 
 ## Como ligar
 
@@ -64,7 +70,7 @@ o nome do evento começa com "TREINAMENTO" e o comprovante sai com "TREINO - SEM
 O que já vem pronto para praticar:
 
 - 140 etiquetas: 120 móveis de 19 tipos com preço (sofás, camas, guarda-roupas…) e **20 sem cadastro**
-  (do 121 ao 140) para treinar o cadastro rápido e o cadastro em lote.
+  (do 121 ao 140) para treinar o *Completar agora*.
 - 12 vendas pagas (dinheiro com troco, Pix, cartão, pagamento dividido, na entrega e 2 de **pagar depois**), 3 já entregues,
   para o painel, o ranking, o fechamento do caixa e o romaneio terem o que mostrar.
 - 3 pedidos **esperando no caixa**, 1 **expirado** (para treinar o *Reativar*) e 1 cancelado.
@@ -80,15 +86,19 @@ navegador do caixa.
 ## Antes do bazar
 
 1. **Equipe, cidades e tipos:** cadastre vendedores, caixas (cada um com PIN), as cidades atendidas na entrega e os tipos de móvel que faltarem (também dá para criar um tipo na hora, pela opção "+ Novo tipo…" no cadastro do móvel).
-2. **Móveis e etiquetas:** crie as etiquetas (ex.: 300) e imprima em A4 (24 por folha). Cole nos móveis.
-3. **Cadastro rápido:** com as etiquetas coladas, ande pelo galpão com o celular, digite o número, escolha
-   o tipo e o preço. Ao salvar, ele já abre o próximo número com o mesmo tipo e preço preenchidos.
-   Para vários iguais, use o **cadastro em lote** (ex.: do 001 ao 018, Cama, R$ 150).
+2. **Cadastrar móvel** (aba *Móveis e etiquetas*): escolha que móvel é, o preço e quantos iguais, e toque em
+   *Cadastrar*. O número da etiqueta é criado sozinho e aparece grande na tela.
+   **Imprimir etiquetas:** as dos móveis novos já ficam na lista ao lado; toque em *Imprimir* (A4, 24 por folha).
+   Para imprimir outra de novo, digite o número dela (ex.: 12 ou 12 a 20). A lista fica no aparelho em que você cadastrou.
+   Para **mudar o preço, corrigir ou apagar**, toque no móvel em *Móveis cadastrados*.
+3. **Se preferir colar as etiquetas antes:** em *Mais opções → Etiquetas em branco*, crie quantas quiser, imprima e
+   cole. Depois toque em *Completar agora*, no aviso amarelo: ele abre uma etiqueta por vez, já com o tipo e o preço da
+   anterior. Em *Mais opções* também dá para mudar o preço de vários números de uma vez.
 4. **Conferência do galpão:** para ver se o cadastro bate com o que tem no galpão, entre como Admin
    no celular e toque em **Conferir** (no alto da tela). Ande pelo galpão digitando o número de cada
    etiqueta que achar: aparece o tipo e o preço cadastrados para você conferir (*Corrigir* se estiver
    errado). Se a etiqueta estiver sem cadastro, você cadastra ali mesmo. Se o número já tinha sido
-   achado, o celular avisa (pode ser dois móveis com o mesmo número). Móvel sem etiqueta: *Achei um móvel
+   achado, o celular avisa (pode ser dois móveis com o mesmo número) e também deixa mudar o preço. Móvel sem etiqueta: *Achei um móvel
    sem etiqueta* cria um número novo para escrever numa etiqueta. Só entra na conta o que está **à venda**:
    vendidos e reservados não precisam ser conferidos. No fim, a lista **Faltam achar** mostra o que ninguém
    achou: toque em *Não achei* em cada um, ou em *Terminei* para marcar todos de uma vez. O móvel **não
@@ -118,6 +128,8 @@ navegador do caixa.
   O som e a vibração só funcionam depois que o vendedor tocou na tela uma vez desde que abriu a página.
 - A reserva vale **20 minutos** (configurável). Se o cliente demorar na fila e expirar, o caixa clica em
   *Reativar*: o sistema reserva de novo o que ainda estiver livre.
+- Pedido pago por engano: o administrador abre o pedido no caixa e clica em *Reabrir venda para corrigir*.
+  Ele volta para *Aguardando* com os móveis reservados; depois de corrigir, confirme o pagamento de novo.
 - **Pagamento na entrega:** o cliente paga ao entregador quando recebe o móvel. O caixa lança o valor no
   campo *Na entrega* (pode juntar com uma parte em Pix, por exemplo). O romaneio mostra em destaque
   **COBRAR DO CLIENTE NA ENTREGA** com o valor, e o comprovante do cliente avisa quanto ele vai pagar.
@@ -135,11 +147,12 @@ navegador do caixa.
   Pedidos cancelados e expirados não entram.
 - **Fechamento:** aba *Fechamento do caixa* mostra dinheiro / Pix / cartão / na entrega / depois de cada caixa.
   Os valores "na entrega" e "depois" não estão na gaveta: são o que os entregadores vão cobrar e o que os
-  clientes ainda vão pagar no caixa.
+  clientes ainda vão pagar no caixa. Em *Conferir a gaveta*, toque no nome do caixa para ver cada venda em
+  dinheiro e cada sangria que formam o valor.
 
 ### Impressora de cupom (térmica MTP-II, bobina 57x40)
 
-A térmica fica ligada no USB do **notebook central** e o comprovante de todos os caixas sai nela,
+A térmica fica ligada no **notebook central** (pelo USB ou pelo Bluetooth) e o comprovante de todos os caixas sai nela,
 direto, sem janela de impressão (a central manda o cupom em comandos ESC/POS). O cupom sai sem
 acentos ("Moveis", "Joao") porque a MTP-II não tem todos: o "ó", por exemplo, some com as letras
 seguintes. Ele também é compacto (letra normal, linhas juntas) para gastar pouco papel.
@@ -149,18 +162,37 @@ seguintes. Ele também é compacto (letra normal, linhas juntas) para gastar pou
   `Add-PrinterDriver "Generic / Text Only"` e depois
   `Add-Printer -Name MTP-II -DriverName "Generic / Text Only" -PortName USB002`
   (troque `USB002` pela porta que aparece em `Get-PrinterPort`).
-- Em *Configurações → Impressora de cupom* fica o nome **MTP-II**; o botão *Imprimir teste* confere se
+- **Pelo Bluetooth (sem cabo):** ligue a impressora, vá em *Configurações do Windows → Bluetooth e
+  dispositivos → Adicionar dispositivo → Bluetooth* e escolha a MTP-II (se pedir PIN, é `0000` ou `1234`).
+  O Windows cria uma porta COM para ela; para ver qual, rode no PowerShell
+  `Get-CimInstance Win32_PnPEntity | ? Name -match 'Bluetooth.*\(COM' | select Name`
+  (ou *Mais configurações de Bluetooth → Portas COM*, a de **Saída** da MTP-II). Em *Configurações →
+  Impressora de cupom* escreva essa porta (ex.: **COM5**) no lugar de MTP-II. A impressora precisa ficar
+  a poucos metros do notebook central.
+- Em *Configurações → Impressora de cupom* fica o nome **MTP-II** (ou a porta COM do Bluetooth); o botão *Imprimir teste* confere se
   está tudo certo. Com o campo vazio, o comprovante volta a sair pelo navegador de cada caixa (aí, para
   não aparecer a janela de impressão, abra o Chrome com `--kiosk-printing` e deixe a térmica como padrão).
 - Se a impressora estiver desligada, sem papel ou com o cabo solto, o caixa vê o aviso na tela; o
-  cupom fica na fila do Windows e sai sozinho quando ela voltar.
+  cupom fica na fila do Windows e sai sozinho quando ela voltar. Pelo Bluetooth não há fila: se ela
+  estiver desligada ou longe, o caixa vê o aviso e é só mandar imprimir de novo.
+
+### Impressora normal (folha A4)
+
+Romaneio, fichas, etiquetas e relatórios podem sair na impressora comum ligada na **central**, pedidos de
+qualquer computador (o outro admin e os caixas não precisam instalar a impressora).
+
+- Em *Admin → Configurações → Impressora normal (folha A4)*, escolha a impressora na lista e salve.
+- O botão *Imprimir* passa a mandar direto para ela. Para salvar em PDF ou usar outra impressora, use
+  *Imprimir neste computador / PDF*.
+- Cada pedido leva uns 10 segundos para começar a sair. Com "Nenhuma" escolhida, volta a abrir a janela de
+  impressão do navegador de cada computador.
 
 ## Depois do bazar
 
 A tela **Entregas** (menu de cima, só para o administrador) tem três passos:
 
 1. **Carregar caminhão:** digite o número do móvel e aperte Enter, ou toque em *Pôr no caminhão*. A pesquisa
-   também aceita número do pedido (`#10`) e nome, e mostra logo abaixo quem mais espera entrega no mesmo
+   também aceita número do pedido (`#10`), nome e endereço, e mostra logo abaixo quem mais espera entrega no mesmo
    bairro e na mesma cidade. Cada móvel tem uma
    caixinha: **desmarque o que não subiu**, e ele fica esperando a próxima viagem (digitando o número do móvel, só
    aquele entra). Escolha o entregador e clique em *Caminhão saiu*: a folha do romaneio já abre

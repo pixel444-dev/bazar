@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fichas em branco</title>
+  <link rel="icon" href="/icone.svg">
+  <style>
+    /* Fichas para preencher à caneta e colar no móvel: 2 colunas x 3 linhas = 6 por folha A4 */
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; }
+    .folha {
+      width: 210mm; height: 297mm; overflow: hidden; break-after: page;
+      display: grid; grid-template-columns: repeat(2, 105mm); grid-template-rows: repeat(3, 99mm);
+    }
+    .folha:last-child { break-after: auto; }
+    .ficha { padding: 6mm 8mm 7mm; display: flex; flex-direction: column; outline: 0.2mm dashed #888; outline-offset: -0.1mm; }
+    .campo { flex: 1; border-bottom: 0.4mm solid #000; padding-top: 1.5mm; font-size: 9pt; font-weight: 700; text-transform: uppercase; }
+    .quantos { padding-top: 4mm; font-size: 12pt; font-weight: 900; white-space: nowrap; }
+    .pago { display: flex; gap: 10mm; padding-top: 5mm; font-size: 15pt; font-weight: 900; }
+    .pago span { display: flex; align-items: center; gap: 2.5mm; }
+    .pago i { width: 8mm; height: 8mm; border: 0.6mm solid #000; }
+
+    .barra { position: sticky; top: 0; z-index: 1; padding: 12px 16px; background: #1d6b57; color: #fff; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; font-size: 14px; }
+    .barra button { padding: 10px 18px; border: 0; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
+    .barra input { width: 70px; padding: 9px; border: 0; border-radius: 8px; font: inherit; font-weight: 700; }
+    @media screen {
+      body { background: #ddd; }
+      .folha { background: #fff; margin: 12px auto; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+    }
+    @media print { .barra { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="barra">
+    <label>Quantas folhas? <input id="quantas" type="number" min="1" max="50" value="1"></label>
+    <button id="imprimir">Imprimir</button>
+    <span id="resumo"></span>
+  </div>
+  <div id="folhas"></div>
+  <script type="module">
+    import { prepararImpressao } from '/js/comum.js';
+    const POR_FOLHA = 6;
+    const MAXIMO = 50; // um número digitado errado não pode gastar o papel todo
+    const quantas = document.getElementById('quantas');
+    const ficha = `
+      <div class="ficha">
+        <div class="campo">Cliente</div>
+        <div class="campo">Telefone</div>
+        <div class="campo">Vendedor</div>
+        <div class="campo">Status</div>
+        <div class="quantos">MÓVEL ______ DE ______ DO CLIENTE</div>
+        <div class="pago"><span><i></i>PAGO</span><span><i></i>NÃO PAGO</span></div>
+      </div>`;
+    const montar = () => {
+      const n = Math.min(MAXIMO, Math.max(1, Math.trunc(Number(quantas.value)) || 1));
+      document.getElementById('folhas').innerHTML = `<section class="folha">${ficha.repeat(POR_FOLHA)}</section>`.repeat(n);
+      document.getElementById('resumo').textContent =
+        `${n * POR_FOLHA} fichas em ${n} ${n === 1 ? 'folha' : 'folhas'} A4. Recorte nas linhas tracejadas.`;
+      return n;
+    };
+    quantas.addEventListener('input', montar);
+    quantas.addEventListener('change', () => { quantas.value = montar(); });
+    montar();
+    prepararImpressao(document.getElementById('imprimir'));
+  </script>
+</body>
+</html>

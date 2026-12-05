@@ -1,6 +1,6 @@
 import {
   api, aviso, esc, reais, codigo, hora, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, camposCliente, lerFormulario,
-  seloStatus, descricaoMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, imprimirComprovante, imprimirSangria, reduzirImagem,
+  seloStatus, descricaoMovel, telefoneFmt, enderecoFmt, paraCentavos, centavosParaTexto, imprimirComprovante, imprimirSangria, imprimirFolha, reduzirImagem,
   atualizarContadores, ROTULO_FORMA, aReceberNaEntrega, recebeuAlgum, faltaPagar, diaHoje, nomeDia, botoesDias,
 } from './comum.js';
 
@@ -192,6 +192,15 @@ function desenharDetalhe(p) {
       </table>
     </div>
 
+    ${p.pode_adicionar ? `
+      <form id="form-adicionar" autocomplete="off">
+        <label for="novo-movel">Colocar mais um móvel neste pedido</label>
+        <div class="linha-input">
+          <input id="novo-movel" inputmode="numeric" placeholder="Nº da etiqueta">
+          <button class="botao secundario">Colocar</button>
+        </div>
+      </form>` : ''}
+
     ${p.status === 'aguardando' ? formPagamento({ titulo: 'Como o cliente vai pagar?', botao: 'Confirmar pagamento' }) : ''}
     ${p.status === 'pago' ? blocoPago(p) : ''}
     ${p.status === 'expirado' ? `
@@ -201,7 +210,7 @@ function desenharDetalhe(p) {
     ${['aguardando', 'pago'].includes(p.status) ? blocoComprovantes(p) : ''}
 
     <div class="acoes-rodape">
-      <span></span>
+      ${p.pode_reabrir ? '<button class="botao secundario" id="reabrir">Reabrir venda para corrigir</button>' : '<span></span>'}
       ${podeCancelar ? `<button class="botao perigo-texto" id="cancelar">${p.status === 'pago' ? 'Cancelar pedido pago (devolver dinheiro)' : 'Cancelar pedido'}</button>` : ''}
     </div>`;
   atualizarContadores();
@@ -263,6 +272,38 @@ function ligarDetalhe(p) {
       carregarLista();
     } catch (erro) {
       aviso(erro.message, 'erro', 8000);
+    }
+  });
+
+  detalhe.querySelector('#form-adicionar')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const campo = detalhe.querySelector('#novo-movel');
+    const cod = Number(campo.value.replace(/\D/g, ''));
+    if (!cod) return campo.focus();
+    const botao = e.target.querySelector('button');
+    botao.disabled = true;
+    try {
+      await api('POST', `/api/pedidos/${p.id}/itens`, { codigo: cod });
+      aviso(`${codigo(cod)} entrou no pedido.`, 'ok');
+      await abrir(p.id, true);
+      carregarLista();
+    } catch (erro) {
+      aviso(erro.message, 'erro', 7000);
+      botao.disabled = false;
+    }
+  });
+
+  detalhe.querySelector('#reabrir')?.addEventListener('click', async () => {
+    const outroDia = new Date(p.pago_em).toDateString() !== new Date().toDateString();
+    if (!confirm(`Reabrir o pedido #${p.id} para corrigir?\n\nO pagamento sai do fechamento${outroDia ? ` do dia ${new Date(p.pago_em).toLocaleDateString('pt-BR')}` : ''} e você confirma de novo no final. Os móveis continuam reservados para o cliente.`)) return;
+    try {
+      await api('POST', `/api/pedidos/${p.id}/reabrir`);
+      aviso('Venda reaberta. Corrija e confirme o pagamento de novo.', 'ok', 7000);
+      await abrir(p.id, true);
+      carregarLista();
+      $('#detalhe').scrollIntoView({ block: 'start' });
+    } catch (erro) {
+      aviso(erro.message, 'erro', 7000);
     }
   });
 
@@ -475,7 +516,7 @@ async function carregarFechamento() {
       <div class="estatistica"><small>Todos: falta receber (pagar depois)${doDia}</small><strong>${reais(r.depois.a_receber)}</strong></div>
     </div>
     <div class="cartao">
-      <div class="linha-topo"><h2>Todos os caixas${doDia}</h2><button class="botao secundario nao-imprimir" onclick="window.print()">Imprimir</button></div>
+      <div class="linha-topo"><h2>Todos os caixas${doDia}</h2><button class="botao secundario nao-imprimir" data-imprimir-tela>Imprimir</button></div>
       <p class="dica">O valor em dinheiro já desconta o troco. "Na gaveta" é o dinheiro menos as sangrias: some o fundo de troco que a gaveta tinha no início.
         "Na entrega" não está na gaveta: é o que os entregadores cobram dos clientes.
         "Depois" também não: é o que os clientes ainda vão pagar no caixa. Quando o cliente paga, o valor
@@ -486,7 +527,52 @@ async function carregarFechamento() {
         <tfoot>${linha({ nome: 'Total geral', pedidos: r.pedidos.pago, ...r.formas }, true)}</tfoot>
       </table></div>
       <p class="suave">Atualizado às ${hora(Date.now())}</p>
-    </div>`;
+    </div>
+    ${conferirGaveta(r, doDia)}`;
+}
+
+// Caixas com a lista aberta: a tela se atualiza sozinha e não pode fechar o que a pessoa está conferindo.
+const gavetasAbertas = new Set();
+$('#fechamento').addEventListener('toggle', (e) => {
+  const id = e.target.dataset?.gaveta;
+  if (id) gavetasAbertas[e.target.open ? 'add' : 'delete'](id);
+}, true);
+
+// De onde vem o "na gaveta" de cada caixa: cada venda em dinheiro e cada sangria, com o que ia ficando.
+function conferirGaveta(r, doDia) {
+  if (!r.movimentos?.length) return ''; // central ainda não reiniciada, ou nenhum dinheiro no período
+  const quando = r.dia ? hora : dataHora;
+  const listas = r.caixas.map((c) => {
+    const movimentos = r.movimentos.filter((m) => m.caixa_id === c.caixa_id);
+    if (!movimentos.length) return '';
+    let saldo = 0;
+    let negativo = false;
+    const linhas = movimentos.map((m) => {
+      saldo += m.valor;
+      negativo ||= saldo < 0;
+      const oQue = m.sangria
+        ? `Sangria nº ${m.sangria}${m.observacao ? `: ${esc(m.observacao)}` : ''}`
+        : `Pedido #${m.pedido}${m.cliente ? `: ${esc(m.cliente)}` : ''}`;
+      return `<tr ${m.sangria ? 'style="color:var(--erro)"' : ''}><td>${quando(m.quando)}</td><td>${oQue}</td>
+        <td class="num">${m.valor < 0 ? '−' : '+'} ${reais(Math.abs(m.valor))}</td>
+        <td class="num">${saldo < 0 ? '− ' : ''}${reais(Math.abs(saldo))}</td></tr>`;
+    }).join('');
+    const foraDeOrdem = movimentos.some((m, i) => i && m.quando < movimentos[i - 1].quando);
+    return `<details class="extra" data-gaveta="${c.caixa_id}" style="margin-top:12px" ${gavetasAbertas.has(String(c.caixa_id)) ? 'open' : ''}>
+      <summary>${esc(c.nome)}: ${reais(c.gaveta)} na gaveta</summary>
+      <div class="rolagem"><table class="tabela">
+        <thead><tr><th>Hora</th><th>O que foi</th><th class="num">Valor</th><th class="num">Ficou na gaveta</th></tr></thead>
+        <tbody>${linhas}</tbody>
+      </table></div>
+      ${negativo ? '<p class="dica">Valor negativo: a sangria levou também um pouco do fundo de troco.</p>' : ''}
+      ${foraDeOrdem ? '<p class="dica">Há horários fora de ordem porque o relógio do notebook estava errado. A lista segue a ordem em que tudo foi registrado.</p>' : ''}
+    </details>`;
+  }).join('');
+  return `<div class="cartao">
+    <h2>Conferir a gaveta${doDia}</h2>
+    <p class="dica">Toque no nome do caixa para ver cada venda em dinheiro e cada sangria.</p>
+    ${listas}
+  </div>`;
 }
 
 // ---------- Sangria ----------
@@ -552,6 +638,11 @@ formSangria.addEventListener('submit', async (e) => {
     fazendoSangria = false;
     formSangria.querySelector('button').disabled = false;
   }
+});
+
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest('[data-imprimir-tela]');
+  if (botao) imprimirFolha(botao);
 });
 
 $('#lista-sangrias').addEventListener('click', async (e) => {

@@ -267,6 +267,45 @@ test('caixa altera o preço de um móvel só no pedido, antes de receber', async
   assert.equal((await carla.req('PUT', url, { preco_centavos: 20000 })).status, 409, 'pedido cancelado não muda');
 });
 
+test('reabrir pedido pago: volta para o caixa, sai do fechamento, aceita mais móvel e paga de novo', async () => {
+  const { tipos } = ok(await admin.req('GET', '/api/config'));
+  ok(await admin.req('POST', '/api/admin/etiquetas', { quantidade: 2 }));
+  ok(await admin.req('POST', '/api/admin/moveis/lote', { de: 7, ate: 8, tipo_id: tipos[0].id, preco_centavos: 10000 }));
+  ok(await beto.req('POST', '/api/rascunho/itens', { codigo: 7 }));
+  const p = ok(await beto.req('POST', '/api/rascunho/finalizar', dadosCliente(cidadeId)));
+  const url = `/api/pedidos/${p.id}`;
+  const antes = ok(await admin.req('GET', '/api/relatorios/resumo')).formas.total;
+  assert.equal((await admin.req('POST', `${url}/reabrir`)).status, 409, 'só pedido pago');
+  ok(await carla.req('POST', `${url}/pagar`, { pagamentos: [{ forma: 'dinheiro', valor_centavos: 10000 }], troco_centavos: 500 }));
+  assert.equal((await carla.req('POST', `${url}/itens`, { codigo: 8 })).status, 409, 'pago não aceita mais móvel');
+
+  assert.equal((await carla.req('POST', `${url}/reabrir`)).status, 403, 'só o administrador');
+  assert.equal(ok(await carla.req('GET', url)).pode_reabrir, false);
+  ok(await admin.req('POST', `${url}/entrega`, { entregue: true }));
+  assert.equal((await admin.req('POST', `${url}/reabrir`)).status, 409, 'já entregue');
+  ok(await admin.req('POST', `${url}/entrega`, { entregue: false }));
+  assert.equal(ok(await admin.req('GET', url)).pode_reabrir, true);
+
+  const r = ok(await admin.req('POST', `${url}/reabrir`));
+  assert.equal(r.status, 'aguardando');
+  assert.deepEqual([r.pagamentos, r.troco_centavos, r.pago_em, r.cliente_nome], [[], 0, null, 'Maria Souza']);
+  assert.ok(r.expira_em > Date.now());
+  assert.equal(ok(await ana.req('GET', '/api/moveis/7')).status, 'reservado', 'ninguém mais consegue vender');
+  assert.equal(ok(await admin.req('GET', '/api/relatorios/resumo')).formas.total, antes);
+
+  assert.equal((await beto.req('POST', `${url}/itens`, { codigo: 8 })).status, 403);
+  assert.equal((await carla.req('POST', `${url}/itens`, { codigo: 7 })).status, 409, 'já está no pedido');
+  ok(await ana.req('POST', '/api/rascunho/itens', { codigo: 8 }));
+  assert.equal((await carla.req('POST', `${url}/itens`, { codigo: 8 })).status, 409, 'reservado por outro vendedor');
+  ok(await ana.req('POST', '/api/rascunho/descartar'));
+  assert.equal(ok(await carla.req('POST', `${url}/itens`, { codigo: 8 })).total_centavos, 20000);
+
+  ok(await carla.req('POST', `${url}/pagar`, { pagamentos: [{ forma: 'pix', valor_centavos: 20000 }] }));
+  assert.equal(ok(await admin.req('GET', '/api/relatorios/resumo')).formas.total, antes + 20000);
+  assert.equal(ok(await ana.req('GET', '/api/moveis/8')).status, 'vendido');
+  ok(await admin.req('POST', `${url}/cancelar`));
+});
+
 test('backup gera arquivo de banco', async () => {
   const b = ok(await admin.req('POST', '/api/admin/backup'));
   assert.ok(fs.existsSync(b.arquivo));

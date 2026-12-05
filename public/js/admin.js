@@ -1,7 +1,7 @@
 import {
   api, aviso, esc, reais, codigo, dataHora, iniciarPagina, ouvirMudancas, ativarAbas, lerFormulario,
   seloMovel, paraCentavos, centavosParaTexto, ROTULO_PAPEL,
-  diaHoje, nomeDia, botoesDias, botaoDoEnvio,
+  diaHoje, nomeDia, botoesDias, botaoDoEnvio, descricaoMovel, ROTULO_MOVEL, lerFaixas, juntarFaixas, nomeFaixa,
 } from './comum.js';
 
 let { config } = await iniciarPagina({ titulo: 'Administração', papeis: ['admin'] });
@@ -16,10 +16,6 @@ async function recarregarConfig() {
     sel.innerHTML = `<option value="">Escolha o tipo…</option>${opcoes}<option value="novo">+ Novo tipo…</option>`;
     sel.value = atual;
   }
-  const filtro = $('#filtro-tipo');
-  const atual = filtro.value;
-  filtro.innerHTML = `<option value="">Todos os tipos</option>${opcoes}`;
-  filtro.value = atual;
 }
 
 // "+ Novo tipo…" nos seletores: cria o tipo na hora e já deixa ele escolhido.
@@ -38,9 +34,10 @@ for (const sel of document.querySelectorAll('.seletor-tipo')) {
       const { id } = await api('POST', '/api/admin/tipos', { nome });
       await recarregarConfig();
       sel.value = anterior = String(id);
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
       aviso(`Tipo "${nome.trim()}" adicionado.`, 'ok', 2500);
     } catch (erro) {
-      aviso(erro.message, 'erro', 6000);
+      alert(erro.message); // dentro da janela do móvel o aviso ficaria escondido atrás dela
     }
   });
 }
@@ -145,91 +142,320 @@ async function carregarPainel() {
 
 // ---------- Móveis ----------
 
-let movelAberto = null;
+let moveis = [];
 let ultimoCadastro = null;
-const formRapido = $('#form-rapido');
 
-async function abrirMovel(numero) {
-  const info = $('#rapido-info');
-  try {
-    const m = await api('GET', `/api/moveis/${numero}`);
-    movelAberto = m;
-    $('#rapido-codigo').value = codigo(m.codigo);
-    const travado = ['reservado', 'vendido'].includes(m.status);
-    info.className = `mensagem ${travado ? 'alerta' : 'info'}`;
-    info.innerHTML = `<span class="cod">${codigo(m.codigo)}</span> ${seloMovel(m.status)}
-      ${travado ? ' · tipo e preço não podem mudar agora' : ''}
-      ${m.status === 'nao_achado' ? ' · se salvar, ele volta a ficar à venda' : ''}`;
-    info.hidden = false;
-    const campos = formRapido.elements;
-    $('#rapido-campos').disabled = false;
-    const usarAnterior = m.status === 'sem_cadastro' && ultimoCadastro;
-    campos.tipo_id.value = m.tipo_id ?? (usarAnterior ? ultimoCadastro.tipo_id : '');
-    campos.preco.value = centavosParaTexto(m.preco_centavos ?? (usarAnterior ? ultimoCadastro.preco_centavos : 0));
-    campos.descricao.value = m.descricao ?? '';
-    campos.tipo_id.disabled = travado;
-    campos.preco.disabled = travado;
-    (campos.tipo_id.value ? campos.preco : campos.tipo_id).focus();
-    if (travado) campos.descricao.focus();
-  } catch (erro) {
-    movelAberto = null;
-    $('#rapido-campos').disabled = true;
-    info.className = 'mensagem erro';
-    info.textContent = erro.message;
-    info.hidden = false;
-  }
+async function carregarListaMoveis() {
+  moveis = await api('GET', '/api/moveis');
+  mostrarMoveis();
 }
 
-$('#rapido-abrir').addEventListener('click', () => {
-  const n = Number($('#rapido-codigo').value.replace(/\D/g, ''));
-  if (n) abrirMovel(n);
+async function carregarMoveis() {
+  await Promise.all([recarregarConfig(), carregarListaMoveis()]);
+  mostrarAtalhos();
+  mostrarFila();
+}
+
+// ---- Cadastrar móvel: a etiqueta (número) é criada junto ----
+
+const formNovo = $('#form-novo');
+// Se a conexão cair depois de criar os números e antes de confirmar tipo e preço, tentar de novo usa os
+// mesmos números. Só vale para o mesmo cadastro: outro móvel nunca pode ficar por cima desse.
+let faixaPendente = null;
+
+function mostrarAtalhos() {
+  const tipoId = formNovo.elements.tipo_id.value;
+  const usados = config.tipos.filter((t) => t.qtd).sort((a, b) => b.qtd - a.qtd).slice(0, 8)
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')); // ordem fixa: os botões não mudam de lugar a cada cadastro
+  $('#novo-tipos').innerHTML = usados.map((t) => `
+    <button type="button" class="chip${String(t.id) === tipoId ? ' ativo' : ''}" data-tipo="${t.id}">${esc(t.nome)}</button>`).join('');
+  $('#novo-tipos').hidden = !usados.length;
+
+  // Os preços mais comuns desse tipo, do menor para o maior.
+  const vezes = new Map();
+  for (const m of moveis) {
+    if (tipoId && String(m.tipo_id) === tipoId && m.preco_centavos) vezes.set(m.preco_centavos, (vezes.get(m.preco_centavos) ?? 0) + 1);
+  }
+  const precos = [...vezes].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p]) => p).sort((a, b) => a - b);
+  const atual = paraCentavos(formNovo.elements.preco.value);
+  $('#novo-precos').innerHTML = precos.map((p) => `
+    <button type="button" class="chip${p === atual ? ' ativo' : ''}" data-preco="${p}">${reais(p)}</button>`).join('');
+  $('#novo-precos').hidden = !precos.length;
+
+  const qtd = Number(formNovo.elements.quantidade.value) || 1;
+  $('#novo-salvar').textContent = qtd > 1 ? `Cadastrar ${qtd} móveis` : 'Cadastrar móvel';
+}
+
+formNovo.addEventListener('input', mostrarAtalhos);
+formNovo.addEventListener('change', mostrarAtalhos);
+formNovo.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tipo], [data-preco], [data-somar]');
+  if (!b) return;
+  const campos = formNovo.elements;
+  if (b.dataset.tipo) campos.tipo_id.value = b.dataset.tipo;
+  else if (b.dataset.preco) campos.preco.value = centavosParaTexto(Number(b.dataset.preco));
+  else campos.quantidade.value = Math.min(200, Math.max(1, (Number(campos.quantidade.value) || 1) + Number(b.dataset.somar)));
+  mostrarAtalhos();
 });
-$('#rapido-codigo').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    $('#rapido-abrir').click();
+
+formNovo.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const campos = formNovo.elements;
+  const quantidade = Number(campos.quantidade.value);
+  const preco = paraCentavos(campos.preco.value);
+  if (!(preco > 0 && preco <= 10_000_000)) {
+    campos.preco.focus();
+    return aviso('Confira o preço. Exemplo: 150', 'erro');
+  }
+  const salvar = $('#novo-salvar');
+  salvar.disabled = true;
+  try {
+    const dados = { tipo_id: Number(campos.tipo_id.value), preco_centavos: preco, descricao: campos.descricao.value };
+    const chave = JSON.stringify([quantidade, dados]);
+    if (faixaPendente?.chave !== chave) faixaPendente = { chave, ...await api('POST', '/api/admin/etiquetas', { quantidade }) };
+    const faixa = faixaPendente;
+    await api('POST', '/api/admin/moveis/lote', { de: faixa.de, ate: faixa.ate, ...dados });
+    faixaPendente = null;
+    porNaFila([[faixa.de, faixa.ate]]);
+    const tipo = config.tipos.find((t) => t.id === dados.tipo_id);
+    const pronto = $('#novo-pronto');
+    pronto.innerHTML = `Pronto! ${esc(tipo?.nome)} por ${reais(preco)}${quantidade > 1 ? ' cada' : ''}
+      <div class="conf-numero">${nomeFaixa([faixa.de, faixa.ate])}</div>
+      ${quantidade > 1 ? 'São os números das etiquetas. Elas já estão' : 'É o número da etiqueta. Ela já está'} na lista para imprimir.`;
+    pronto.hidden = false;
+    // O tipo fica escolhido, porque o próximo móvel costuma ser parecido.
+    campos.preco.value = '';
+    campos.descricao.value = '';
+    campos.quantidade.value = 1;
+    await carregarMoveis().catch(() => {});
+    pronto.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (erro) {
+    aviso(erro.message, 'erro', 6000);
+  } finally {
+    salvar.disabled = false;
   }
 });
 
-formRapido.addEventListener('submit', async (e) => {
+// ---- Etiquetas para imprimir: os móveis novos entram sozinhos na lista ----
+
+const CHAVE_FILA = 'etiquetas-para-imprimir';
+let fila = [];
+let ultimaImpressao = [];
+try { fila = juntarFaixas(JSON.parse(localStorage.getItem(CHAVE_FILA)) ?? []); } catch { /* sem armazenamento */ }
+
+const quantasNaFaixa = (faixas) => faixas.reduce((s, [de, ate]) => s + ate - de + 1, 0);
+const plural = (n) => `${n} etiqueta${n === 1 ? '' : 's'}`;
+
+function salvarFila(faixas) {
+  fila = juntarFaixas(faixas);
+  try { localStorage.setItem(CHAVE_FILA, JSON.stringify(fila)); } catch { /* sem armazenamento */ }
+  mostrarFila();
+}
+const porNaFila = (faixas) => salvarFila([...fila, ...faixas]);
+
+function mostrarFila() {
+  const total = quantasNaFaixa(fila);
+  $('#fila-info').textContent = total
+    ? 'Estas são as que vão sair. Toque em uma para tirar da lista.'
+    : 'Quando você cadastrar um móvel, a etiqueta dele aparece aqui.';
+  $('#fila-etiquetas').innerHTML = fila.map((f, i) => `
+    <button type="button" class="chip" data-tirar="${i}" title="Tirar da lista"><b>${nomeFaixa(f)}</b> ✕</button>`).join('');
+  const imprimir = $('#imprimir-fila');
+  imprimir.hidden = !total;
+  imprimir.textContent = `Imprimir ${plural(total)}`;
+  const repetir = $('#repetir-fila');
+  repetir.hidden = !ultimaImpressao.length;
+  repetir.textContent = `Não saiu certo? Pôr de volta ${plural(quantasNaFaixa(ultimaImpressao))}`;
+}
+
+$('#fila-etiquetas').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tirar]');
+  if (b) salvarFila(fila.filter((_, i) => i !== Number(b.dataset.tirar)));
+});
+$('#imprimir-fila').addEventListener('click', () => {
+  window.open(`/imprimir/etiquetas.html?numeros=${fila.map((f) => f.join('-')).join(',')}`, '_blank');
+  ultimaImpressao = fila;
+  salvarFila([]);
+});
+$('#repetir-fila').addEventListener('click', () => {
+  const voltar = ultimaImpressao;
+  ultimaImpressao = [];
+  porNaFila(voltar);
+});
+$('#form-fila').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (!movelAberto) return;
-  const campos = formRapido.elements;
+  const campo = e.target.elements.numeros;
+  const pedidas = lerFaixas(campo.value);
+  // Só entra o que existe: imprimir um número sem móvel confundiria o galpão.
+  const existem = moveis.filter((m) => pedidas.some(([de, ate]) => m.codigo >= de && m.codigo <= ate)).map((m) => [m.codigo, m.codigo]);
+  if (!existem.length) return aviso('Não existe etiqueta com esse número. Exemplos: 12 ou 12 a 20', 'erro');
+  porNaFila(existem);
+  campo.value = '';
+});
+
+// ---- Lista de móveis ----
+
+let filtroStatus = '';
+const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function mostrarMoveis() {
+  const quantos = (s) => moveis.filter((m) => m.status === s).length;
+  const semCadastro = moveis.filter((m) => m.status === 'sem_cadastro');
+  if (filtroStatus && !quantos(filtroStatus)) filtroStatus = '';
+  const botao = (s, rotulo, n) => `<button type="button" data-status="${s}" class="${filtroStatus === s ? 'ativo' : ''}">${rotulo} · ${n}</button>`;
+  $('#filtro-status').innerHTML = botao('', 'Todos', moveis.length)
+    + Object.entries(ROTULO_MOVEL).filter(([s]) => quantos(s)).map(([s, rotulo]) => botao(s, rotulo, quantos(s))).join('');
+
+  const alerta = $('#aviso-sem-cadastro');
+  alerta.hidden = !semCadastro.length;
+  alerta.innerHTML = `<span>${plural(semCadastro.length)} sem tipo e preço: ninguém consegue vender ${semCadastro.length === 1 ? 'esse móvel' : 'esses móveis'}.</span>
+    <button type="button" class="botao pequeno primario">Completar agora</button>`;
+
+  const lista = moveisFiltrados();
+  $('#tabela-moveis').innerHTML = lista.map((m) => `
+    <tr class="clicavel" data-codigo="${m.codigo}">
+      <td><span class="cod">${codigo(m.codigo)}</span></td>
+      <td>${m.tipo_nome ? descricaoMovel(m) : '<span class="suave">Sem tipo e preço</span>'}</td>
+      <td class="num">${m.preco_centavos ? reais(m.preco_centavos) : '—'}</td>
+      <td>${seloMovel(m.status)}${m.pedido_id ? ` <small>#${m.pedido_id}${m.vendedor_nome ? ` · ${esc(m.vendedor_nome)}` : ''}</small>` : ''}</td>
+    </tr>`).join('') || `<tr><td colspan="4" class="vazio">${moveis.length ? 'Nenhum móvel encontrado.' : 'Nenhum móvel cadastrado ainda.'}</td></tr>`;
+}
+
+function moveisFiltrados() {
+  const termo = $('#busca-moveis').value.trim();
+  const palavras = semAcento(termo).split(/\s+/).filter(Boolean);
+  return moveis.filter((m) => {
+    if (filtroStatus && m.status !== filtroStatus) return false;
+    if (/^\d+$/.test(termo)) return m.codigo === Number(termo);
+    const nome = semAcento(`${m.tipo_nome ?? ''} ${m.descricao}`);
+    return palavras.every((p) => nome.includes(p));
+  });
+}
+
+$('#busca-moveis').addEventListener('input', mostrarMoveis);
+$('#busca-moveis').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const lista = moveisFiltrados();
+  if (lista.length === 1) abrirMovel(lista[0].codigo);
+});
+$('#filtro-status').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-status]');
+  if (!b) return;
+  filtroStatus = b.dataset.status;
+  mostrarMoveis();
+});
+$('#tabela-moveis').addEventListener('click', (e) => {
+  const linha = e.target.closest('[data-codigo]');
+  if (linha) abrirMovel(Number(linha.dataset.codigo));
+});
+$('#aviso-sem-cadastro').addEventListener('click', (e) => {
+  if (e.target.closest('button')) abrirMovel(moveis.find((m) => m.status === 'sem_cadastro').codigo);
+});
+
+// ---- Janela para corrigir um móvel (ou completar uma etiqueta em branco) ----
+
+const janela = $('#janela-movel');
+const formEditar = $('#form-editar');
+let movelAberto = null;
+
+function erroNaJanela(mensagem) {
+  $('#editar-erro').textContent = mensagem;
+  $('#editar-erro').hidden = !mensagem;
+}
+
+async function abrirMovel(numero) {
+  let m;
+  try {
+    m = await api('GET', `/api/moveis/${numero}`);
+  } catch (erro) {
+    if (janela.open) janela.close();
+    return aviso(erro.message, 'erro');
+  }
+  movelAberto = m;
+  const emBranco = m.status === 'sem_cadastro';
+  const travado = ['reservado', 'vendido'].includes(m.status);
+  $('#editar-titulo').innerHTML = `Móvel <span class="cod">${codigo(m.codigo)}</span>`;
+  const naoAchado = m.status === 'nao_achado';
+  $('#editar-info').hidden = !travado && !naoAchado;
+  $('#editar-info').textContent = travado ? `Está ${m.status} no pedido #${m.pedido_id}: o tipo e o preço não podem mudar.`
+    : naoAchado ? 'Não foi achado na conferência. Se salvar, ele volta a ficar à venda.' : '';
+  const campos = formEditar.elements;
+  const base = emBranco && !m.tipo_id && ultimoCadastro ? ultimoCadastro : m;
+  campos.tipo_id.value = base.tipo_id ?? '';
+  campos.preco.value = centavosParaTexto(base.preco_centavos);
+  campos.descricao.value = m.descricao ?? '';
+  campos.tipo_id.disabled = travado;
+  campos.preco.disabled = travado;
+  $('#editar-salvar').textContent = emBranco ? 'Salvar e ir para o próximo' : 'Salvar';
+  formEditar.querySelector('[data-apagar]').hidden = m.status !== 'disponivel';
+  erroNaJanela('');
+  if (!janela.open) janela.showModal();
+  (travado ? campos.descricao : campos.tipo_id.value ? campos.preco : campos.tipo_id).focus();
+}
+
+formEditar.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const campos = formEditar.elements;
   const dados = { descricao: campos.descricao.value };
   if (!campos.tipo_id.disabled) {
     dados.tipo_id = Number(campos.tipo_id.value);
     dados.preco_centavos = paraCentavos(campos.preco.value);
-    if (!(dados.preco_centavos > 0)) return aviso('Preço inválido.', 'erro');
+    if (!(dados.preco_centavos > 0)) return erroNaJanela('Confira o preço. Exemplo: 150');
   }
+  const salvar = $('#editar-salvar');
+  salvar.disabled = true;
   try {
+    const emBranco = movelAberto.status === 'sem_cadastro';
+    faixaPendente = null;
     const m = await api('PUT', `/api/admin/moveis/${movelAberto.codigo}`, dados);
-    ultimoCadastro = { tipo_id: m.tipo_id, preco_centavos: m.preco_centavos };
+    if (emBranco) ultimoCadastro = { tipo_id: m.tipo_id, preco_centavos: m.preco_centavos };
+    await carregarListaMoveis();
+    const proximo = emBranco && moveis.find((x) => x.status === 'sem_cadastro' && x.codigo > m.codigo);
+    if (proximo) return await abrirMovel(proximo.codigo);
+    janela.close();
     aviso(`${codigo(m.codigo)} salvo: ${m.tipo_nome} ${reais(m.preco_centavos)}`, 'ok', 2500);
-    abrirMovel(m.codigo + 1);
   } catch (erro) {
-    aviso(erro.message, 'erro', 6000);
+    erroNaJanela(erro.message);
+  } finally {
+    salvar.disabled = false;
   }
 });
+
+formEditar.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-fechar], [data-etiqueta], [data-apagar]');
+  if (!b) return;
+  const m = movelAberto;
+  if (b.hasAttribute('data-fechar')) return janela.close();
+  if (b.hasAttribute('data-etiqueta')) {
+    porNaFila([[m.codigo, m.codigo]]);
+    janela.close();
+    $('#imprimir-fila').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return aviso(`Etiqueta ${codigo(m.codigo)} na lista. Agora é só tocar em "Imprimir".`, 'ok');
+  }
+  if (!confirm(`Apagar o cadastro do ${codigo(m.codigo)} (${m.tipo_nome}, ${reais(m.preco_centavos)})?\n\nNinguém vai conseguir vender esse número até ele ser cadastrado de novo.`)) return;
+  try {
+    await api('POST', `/api/admin/conferencia/moveis/${m.codigo}/tirar`);
+    janela.close();
+    aviso(`Cadastro do ${codigo(m.codigo)} apagado.`, 'ok', 2500);
+    await carregarListaMoveis();
+  } catch (erro) {
+    erroNaJanela(erro.message);
+  }
+});
+
+// ---- Mais opções ----
 
 $('#form-etiquetas').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     const r = await api('POST', '/api/admin/etiquetas', { quantidade: Number(e.target.elements.quantidade.value) });
-    aviso(`Etiquetas ${codigo(r.de)} a ${codigo(r.ate)} criadas.`, 'ok');
+    porNaFila([[r.de, r.ate]]);
+    aviso(`Etiquetas ${nomeFaixa([r.de, r.ate])} criadas. Já estão na lista para imprimir.`, 'ok', 6000);
     e.target.reset();
-    const imprimir = $('#form-imprimir-etiquetas').elements;
-    imprimir.de.value = r.de;
-    imprimir.ate.value = r.ate;
     carregarMoveis();
   } catch (erro) {
     aviso(erro.message, 'erro');
   }
-});
-
-$('#form-imprimir-etiquetas').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const f = e.target.elements;
-  window.open(`/imprimir/etiquetas.html?de=${f.de.value}&ate=${f.ate.value}&borda=${f.borda.checked ? 1 : 0}`, '_blank');
 });
 
 $('#form-lote').addEventListener('submit', async (e) => {
@@ -242,50 +468,10 @@ $('#form-lote').addEventListener('submit', async (e) => {
   try {
     const r = await api('POST', '/api/admin/moveis/lote', { de: Number(f.de.value), ate: Number(f.ate.value), tipo_id: Number(f.tipo_id.value), preco_centavos: preco });
     aviso(`${r.atualizados} móveis atualizados.${r.pulados.length ? ` Ignorados (reservados, vendidos ou não achados): ${r.pulados.map(codigo).join(', ')}.` : ''}${r.inexistentes ? ` ${r.inexistentes} números ainda não existem.` : ''}`, 'ok', 7000);
+    carregarMoveis();
   } catch (erro) {
     aviso(erro.message, 'erro');
   }
-});
-
-async function carregarListaMoveis() {
-  const params = new URLSearchParams();
-  if ($('#filtro-status').value) params.set('status', $('#filtro-status').value);
-  if ($('#filtro-tipo').value) params.set('tipo_id', $('#filtro-tipo').value);
-  const lista = await api('GET', `/api/moveis?${params}`);
-  $('#tabela-moveis').innerHTML = lista.map((m) => `
-    <tr class="clicavel" data-codigo="${m.codigo}">
-      <td><span class="cod">${codigo(m.codigo)}</span></td>
-      <td>${esc(m.tipo_nome ?? '—')}</td>
-      <td>${esc(m.descricao)}</td>
-      <td class="num">${m.preco_centavos ? reais(m.preco_centavos) : '—'}</td>
-      <td>${seloMovel(m.status)}</td>
-      <td>${m.pedido_id ? `#${m.pedido_id}${m.vendedor_nome ? ` · ${esc(m.vendedor_nome)}` : ''}` : ''}</td>
-    </tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhum móvel. Crie as etiquetas primeiro.</td></tr>';
-  return lista;
-}
-
-async function carregarMoveis() {
-  await recarregarConfig();
-  const todos = await api('GET', '/api/moveis');
-  const ultimo = todos.at(-1)?.codigo ?? 0;
-  $('#etiquetas-info').textContent = ultimo
-    ? `Já existem ${todos.length} etiquetas (${codigo(1)} a ${codigo(ultimo)}).`
-    : 'Nenhuma etiqueta criada ainda.';
-  const imprimir = $('#form-imprimir-etiquetas').elements;
-  if (!imprimir.de.value && ultimo) {
-    imprimir.de.value = 1;
-    imprimir.ate.value = ultimo;
-  }
-  await carregarListaMoveis();
-}
-
-$('#filtro-status').addEventListener('change', () => carregarListaMoveis());
-$('#filtro-tipo').addEventListener('change', () => carregarListaMoveis());
-$('#tabela-moveis').addEventListener('click', (e) => {
-  const linha = e.target.closest('[data-codigo]');
-  if (!linha) return;
-  abrirMovel(Number(linha.dataset.codigo));
-  formRapido.scrollIntoView({ behavior: 'smooth' });
 });
 
 // ---------- Equipe, cidades e tipos ----------
@@ -367,6 +553,23 @@ async function carregarConfig() {
   mostrarBackup(backup);
   const pasta = $('#form-clone').elements.pasta;
   pasta.value ||= c.backup_pasta.match(/^[a-z]:\\/i)?.[0] ?? '';
+  carregarImpressoras(f.impressora_folha, c.impressora_folha);
+}
+
+// A lista demora um pouco (vem do Windows), então a escolha atual já fica no campo antes dela chegar.
+async function carregarImpressoras(campo, atual) {
+  if (atual === undefined) return; // central ainda não reiniciada com esta função
+  const opcoes = (nomes, escolhida) => {
+    campo.innerHTML = '<option value="">Nenhuma (cada computador usa a sua)</option>'
+      + [...new Set([atual, ...nomes])].filter(Boolean).map((n) => `<option>${esc(n)}</option>`).join('');
+    campo.value = escolhida;
+  };
+  opcoes([], atual);
+  $('#campo-impressora-folha').hidden = false;
+  try {
+    const nomes = await api('GET', '/api/admin/impressoras');
+    opcoes(nomes, campo.value);
+  } catch { /* fica só a escolha atual */ }
 }
 
 function mostrarBackup(b) {

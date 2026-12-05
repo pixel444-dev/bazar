@@ -115,13 +115,14 @@
 <body>
   <div class="barra">
     <button onclick="window.print()">Salvar PDF / Imprimir</button>
+    <button id="na-central" hidden>Imprimir na impressora da central</button>
     <span class="dica">Na janela que abrir, em <b>Destino</b>, escolha <b>Salvar como PDF</b>.</span>
     <label><input type="checkbox" id="mostrar-pedidos" checked> Vendas pedido a pedido</label>
     <label><input type="checkbox" id="mostrar-sobras" checked> Móveis não vendidos</label>
   </div>
   <div class="pagina" id="pagina">Carregando…</div>
   <script type="module">
-    import { api, esc, reais, codigo, ROTULO_FORMA } from '/js/comum.js';
+    import { api, esc, reais, codigo, ROTULO_FORMA, imprimirFolha } from '/js/comum.js';
 
     let final, config;
     try {
@@ -130,6 +131,9 @@
       document.getElementById('pagina').textContent = `${e.message} Recarregue a página para tentar de novo.`;
       throw e;
     }
+    const naCentral = document.getElementById('na-central');
+    naCentral.hidden = !config.folha_na_central;
+    naCentral.addEventListener('click', () => imprimirFolha(naCentral));
     const { resumo: r, pedidos, nao_vendidos: sobras, sem_cadastro: semCadastro, nao_achados: naoAchados } = final;
 
     const FORMAS = ['dinheiro', 'pix', 'cartao', 'entrega', 'depois'];
